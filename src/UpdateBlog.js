@@ -1,19 +1,22 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useFetch from "./useFetch";
+import { blogsUrl } from "./api";
 
 const UpdateBlog = () => {
   const { id } = useParams();
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("mario");
+  const [updateError, setUpdateError] = useState(null);
+  const [isSaving, setIsSaving] = useState(false);
   const navigate = useNavigate();
 
   const {
     data: blog,
     error,
     isPending,
-  } = useFetch("http://localhost:8000/blogs/" + id);
+  } = useFetch(blogsUrl(id));
 
   useEffect(() => {
     if (blog) {
@@ -23,28 +26,36 @@ const UpdateBlog = () => {
     }
   }, [blog]);
 
-  const handleUpdate = (e) => {
+  const handleUpdate = async (e) => {
     e.preventDefault();
     const updatedBlog = { title, body, author };
+    setIsSaving(true);
+    setUpdateError(null);
 
-    fetch("http://localhost:8000/blogs/" + id, {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(updatedBlog),
-    })
-      .then(() => {
-        console.log("blog updated");
-        navigate("/");
-      })
-      .catch((err) => {
-        console.log(err);
+    try {
+      const response = await fetch(blogsUrl(id), {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(updatedBlog),
       });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Could not update the blog.");
+      }
+
+      navigate("/");
+    } catch (requestError) {
+      setUpdateError(requestError.message);
+    } finally {
+      setIsSaving(false);
+    }
   };
   return (
     <div className="create">
       <h2>Update Blog</h2>
       {isPending && <div>Loading...</div>}
       {error && <div>{error}</div>}
+      {updateError && <div role="alert">{updateError}</div>}
       {blog && (
         <form onSubmit={handleUpdate}>
           <label>Blog Title:</label>
@@ -69,7 +80,9 @@ const UpdateBlog = () => {
             <option value="mario">mario</option>
             <option value="yoshi">yoshi</option>
           </select>
-          <button>Update Blog</button>
+          <button disabled={isSaving}>
+            {isSaving ? "Updating Blog..." : "Update Blog"}
+          </button>
         </form>
       )}
     </div>

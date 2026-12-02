@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { blogsUrl } from "./api";
 
 const BulkUpload2 = () => {
   const [blogs, setBlogs] = useState([
@@ -37,7 +38,7 @@ const BulkUpload2 = () => {
 
     for (const blog of blogs) {
       try {
-        const response = await fetch("http://localhost:8000/blogs", {
+        const response = await fetch(blogsUrl(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(blog), // Send each blog object individually

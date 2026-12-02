@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { blogsUrl } from "./api";
 
 const BulkUpload = () => {
   const [blogs, setBlogs] = useState([]);
@@ -32,20 +33,17 @@ const BulkUpload = () => {
     for (let i = 0; i < blogs.length; i++) {
       const blog = blogs[i];
       try {
-        const response = await fetch("http://localhost:8000/blogs", {
+        const response = await fetch(blogsUrl(), {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(blog),
         });
-        console.log(response);
         if (!response.ok) {
-          console.log("Failed to submit blog", blog);
           setFailedArray((prevFailedArray) => [...prevFailedArray, blog]);
           setError(true);
           success = false;
         }
       } catch (e) {
-        console.log(e);
         setFailedArray((prevFailedArray) => [...prevFailedArray, blog]);
         setError(true);
         success = false;

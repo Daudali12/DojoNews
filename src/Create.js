@@ -1,28 +1,42 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
+import { blogsUrl } from "./api";
 const Create = () => {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [author, setAuthor] = useState("mario");
   const [isPending, setIsPending] = useState(false);
+  const [error, setError] = useState(null);
   const navigate = useNavigate();
-  const handleSubmit = (e) => {
+
+  const handleSubmit = async (e) => {
     e.preventDefault();
     const blog = { title, body, author };
     setIsPending(true);
-    fetch("http://localhost:8000/blogs", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(blog),
-    }).then(() => {
-      console.log("new blog added");
-      setIsPending(false);
+    setError(null);
+
+    try {
+      const response = await fetch(blogsUrl(), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(blog),
+      });
+      const result = await response.json();
+      if (!response.ok) {
+        throw new Error(result.error || "Could not add the blog.");
+      }
+
       navigate("/");
-    });
+    } catch (requestError) {
+      setError(requestError.message);
+    } finally {
+      setIsPending(false);
+    }
   };
   return (
     <div className="create">
       <h2>Add a new Blog</h2>
+      {error && <div role="alert">{error}</div>}
       <form onSubmit={handleSubmit}>
         <label>Blog title:</label>
         <input
@@ -44,7 +58,7 @@ const Create = () => {
         </select>
 
         {!isPending && <button>Add Blog</button>}
-        {isPending && <button>Adding Blog...</button>}
+        {isPending && <button disabled>Adding Blog...</button>}
       </form>
     </div>
   );

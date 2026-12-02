@@ -1,70 +1,37 @@
-# Getting Started with Create React App
+# DojoBlog
 
-This project was bootstrapped with [Create React App](https://github.com/facebook/create-react-app).
+DojoBlog uses a React frontend, an Express API, and MongoDB through Mongoose.
 
-## Available Scripts
+## Local setup
 
-In the project directory, you can run:
+1. Put the MongoDB Atlas connection string in `backend/.env` as `MONGODB_URI`. Replace the password placeholder locally; do not share the URI or commit `.env`.
+2. Create a free NewsData.io account, then add its API key to `backend/.env` as `NEWSDATA_API_KEY`. Keep the key on the server; never expose it in React or commit `.env`.
+3. In one terminal, run `npm start` from the project root to start React on `http://localhost:3000`.
+4. In another terminal, run `npm start` from `backend` to start the API on `http://localhost:8000`.
+5. Open `http://localhost:3000`.
 
-### `npm start`
+The API starts only after it connects to MongoDB. `GET /health` reports API and database status. NewsData.io's free plan is limited to 200 credits per day and delays news by 12 hours; successful news results are cached in memory for 15 minutes.
 
-Runs the app in the development mode.\
-Open [http://localhost:3000](http://localhost:3000) to view it in your browser.
+The homepage shows world headlines, AI and technology, business and markets, and Pakistan news. News links open their original publishers.
 
-The page will reload when you make changes.\
-You may also see any lint errors in the console.
+## Existing JSON blog data
 
-### `npm test`
+After setting `backend/.env`, run `npm run import-json` from `backend` to import `data/db.json`. The import preserves existing IDs and skips records already present, so it can be safely rerun.
 
-Launches the test runner in the interactive watch mode.\
-See the section about [running tests](https://facebook.github.io/create-react-app/docs/running-tests) for more information.
+## Tests and build
 
-### `npm run build`
+- Run backend API tests with `npm test` from `backend`.
+- Run the React production build with `npm run build` from the project root.
 
-Builds the app for production to the `build` folder.\
-It correctly bundles React in production mode and optimizes the build for the best performance.
+## Public deployment (free tiers)
 
-The build is minified and the filenames include the hashes.\
-Your app is ready to be deployed!
+This setup deploys the React site to Vercel and the Express API to Render. It is suitable for a hobby/demo launch, not a production service: Render's free API sleeps after 15 minutes without traffic and can take about a minute to wake. NewsData.io's free plan can delay stories by up to 12 hours.
 
-See the section about [deployment](https://facebook.github.io/create-react-app/docs/deployment) for more information.
+1. Push the project to GitHub. `.env` files and `node_modules` are ignored; do not commit secrets.
+2. In Render, create a Blueprint from this repository. Render reads `render.yaml`. Set `MONGODB_URI` from your local `backend/.env` and `NEWSDATA_API_KEY` from NewsData.io in the Render dashboard.
+3. Deploy the API and copy its `https://...onrender.com` URL.
+4. Import the repository into Vercel with the repository root as the project root. Set the build command to `npm run build`, output directory to `build`, and add `REACT_APP_API_URL` with the Render API URL (no trailing slash). Redeploy the frontend after setting this build-time variable.
+5. Copy Vercel's production URL, then set Render's `CLIENT_URL` environment variable to that exact origin (for example, `https://your-site.vercel.app`) and redeploy the API.
+6. Confirm the API's `/health` endpoint reports a connected database, then open the Vercel URL.
 
-### `npm run eject`
-
-**Note: this is a one-way operation. Once you `eject`, you can't go back!**
-
-If you aren't satisfied with the build tool and configuration choices, you can `eject` at any time. This command will remove the single build dependency from your project.
-
-Instead, it will copy all the configuration files and the transitive dependencies (webpack, Babel, ESLint, etc) right into your project so you have full control over them. All of the commands except `eject` will still work, but they will point to the copied scripts so you can tweak them. At this point you're on your own.
-
-You don't have to ever use `eject`. The curated feature set is suitable for small and middle deployments, and you shouldn't feel obligated to use this feature. However we understand that this tool wouldn't be useful if you couldn't customize it when you are ready for it.
-
-## Learn More
-
-You can learn more in the [Create React App documentation](https://facebook.github.io/create-react-app/docs/getting-started).
-
-To learn React, check out the [React documentation](https://reactjs.org/).
-
-### Code Splitting
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/code-splitting](https://facebook.github.io/create-react-app/docs/code-splitting)
-
-### Analyzing the Bundle Size
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size](https://facebook.github.io/create-react-app/docs/analyzing-the-bundle-size)
-
-### Making a Progressive Web App
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app](https://facebook.github.io/create-react-app/docs/making-a-progressive-web-app)
-
-### Advanced Configuration
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/advanced-configuration](https://facebook.github.io/create-react-app/docs/advanced-configuration)
-
-### Deployment
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/deployment](https://facebook.github.io/create-react-app/docs/deployment)
-
-### `npm run build` fails to minify
-
-This section has moved here: [https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify](https://facebook.github.io/create-react-app/docs/troubleshooting#npm-run-build-fails-to-minify)
+MongoDB Atlas must allow connections from Render. Free Render services do not provide a fixed outbound IP, so Atlas may require `0.0.0.0/0`; if so, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in Render's environment settings only—never in Vercel or frontend code.
