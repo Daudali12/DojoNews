@@ -24,7 +24,7 @@ const BlogDetails = () => {
         throw new Error(result.error || "Could not delete the blog.");
       }
 
-      navigate("/");
+      navigate("/blogs");
     } catch (requestError) {
       setDeleteError(requestError.message);
     }

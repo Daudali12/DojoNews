@@ -26,7 +26,7 @@ const Create = () => {
         throw new Error(result.error || "Could not add the blog.");
       }
 
-      navigate("/");
+      navigate("/blogs");
     } catch (requestError) {
       setError(requestError.message);
     } finally {

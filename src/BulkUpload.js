@@ -51,7 +51,7 @@ const BulkUpload = () => {
     }
     if (success === true) {
       setBlogs([]);
-      navigate("/");
+      navigate("/blogs");
     }
   };
   return (

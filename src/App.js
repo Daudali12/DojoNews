@@ -1,4 +1,5 @@
 import BlogDetails from "./BlogDetails";
+import BlogIndex from "./BlogIndex";
 import Create from "./Create";
 import Home from "./Home";
 import Navbar from "./Navbar";
@@ -19,6 +20,7 @@ function App() {
           <Routes>
             <Route exact path="/" element={<Home />}></Route>
             <Route path="/create" element={<Create />}></Route>
+            <Route path="/blogs" element={<BlogIndex />}></Route>
             <Route path="/blogs/:id" element={<BlogDetails />}></Route>
             <Route path="/update/:id" element={<UpdateBlog />}></Route>
             <Route path="/addBulk" element={<BulkUpload />}></Route>
@@ -27,7 +29,7 @@ function App() {
               <Route path="testing2" element={<Testing2 />} />
               <Route path="testing3" element={<Testing3 />} />
             </Route>
-            {/* <Route path="*" element={<NotFound />}></Route> */}
+            <Route path="*" element={<NotFound />} />
           </Routes>
         </div>
       </div>

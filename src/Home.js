@@ -58,6 +58,7 @@ function Home() {
   }, [language]);
 
   const leadArticle = feeds.top?.articles?.[0] || feeds.ai?.articles?.[0];
+  const leadImageCategory = feeds.top?.articles?.[0] ? "top" : "ai";
   const leadError = feeds.top?.error || feeds.ai?.error;
   const isUrduOnly = language === "ur";
 
@@ -66,7 +67,16 @@ function Home() {
       <div className="news-toolbar">
         <div>
           <p className="eyebrow">YOUR DAILY GLOBAL BRIEFING</p>
-          <h1>News that moves the world.</h1>
+          <h1 className="news-tagline">
+            <span className="news-tagline-track">
+              <span className="news-tagline-copy">
+                News that moves the world.
+              </span>
+              <span className="news-tagline-copy" aria-hidden="true">
+                News that moves the world.
+              </span>
+            </span>
+          </h1>
           <p className="toolbar-copy">
             AI, international markets and the stories shaping today.
           </p>
@@ -106,7 +116,11 @@ function Home() {
           <span className="section-kicker">GLOBAL / TODAY</span>
         </div>
         {leadArticle ? (
-          <NewsCard article={leadArticle} featured />
+          <NewsCard
+            article={leadArticle}
+            imageCategory={leadImageCategory}
+            featured
+          />
         ) : (
           <div className="lead-placeholder">
             <div className="placeholder-mark" aria-hidden="true">
@@ -152,7 +166,11 @@ function Home() {
               ) : feed?.articles?.length ? (
                 <div className="news-grid">
                   {feed.articles.slice(0, 3).map((article) => (
-                    <NewsCard key={article.id} article={article} />
+                    <NewsCard
+                      key={article.id}
+                      article={article}
+                      imageCategory={section.id}
+                    />
                   ))}
                 </div>
               ) : (

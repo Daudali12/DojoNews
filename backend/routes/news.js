@@ -9,6 +9,41 @@ const sections = {
   pakistan: { country: "pk" },
 };
 
+function normalizeNewsUrl(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+
+  try {
+    const url = new URL(value);
+    if (url.protocol !== "http:" && url.protocol !== "https:") {
+      return null;
+    }
+
+    if (url.hostname === "newsonair.gov.in") {
+      url.hostname = "www.newsonair.gov.in";
+    }
+
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+function normalizeNewsLink(value) {
+  const normalizedUrl = normalizeNewsUrl(value);
+  if (!normalizedUrl) {
+    return null;
+  }
+
+  const url = new URL(normalizedUrl);
+  if (url.hostname === "menafn.com") {
+    url.hostname = "www.menafn.com";
+  }
+
+  return url.toString();
+}
+
 function createNewsRouter({ apiKey, fetchImpl = global.fetch } = {}) {
   const router = express.Router();
   const cache = new Map();
@@ -88,22 +123,24 @@ function createNewsRouter({ apiKey, fetchImpl = global.fetch } = {}) {
     }
 
     const articles = payload.results
-      .filter(
-        (article) =>
-          typeof article.title === "string" &&
-          typeof article.link === "string" &&
-          /^https?:\/\//i.test(article.link)
-      )
-      .map((article) => ({
-        id: article.article_id || article.link,
-        title: article.title,
-        description: article.description || "",
-        imageUrl: article.image_url || null,
-        source: article.source_name || article.source_id || "News source",
-        publishedAt: article.pubDate || null,
-        language: article.language || null,
-        link: article.link,
-      }));
+      .map((article) => {
+        const link = normalizeNewsLink(article.link);
+        if (typeof article.title !== "string" || !link) {
+          return null;
+        }
+
+        return {
+          id: article.article_id || link,
+          title: article.title,
+          description: article.description || "",
+          imageUrl: normalizeNewsUrl(article.image_url),
+          source: article.source_name || article.source_id || "News source",
+          publishedAt: article.pubDate || null,
+          language: article.language || null,
+          link,
+        };
+      })
+      .filter(Boolean);
 
     const data = {
       section,

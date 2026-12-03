@@ -48,9 +48,17 @@ test("news endpoint returns normalized articles and caches successful responses"
               article_id: "article-1",
               title: "AI update",
               description: "A short summary",
-              link: "https://news.example/article-1",
+              link: "https://newsonair.gov.in/article-1",
+              image_url: "https://newsonair.gov.in/images/article-1.jpg",
               source_id: "example",
               language: "en",
+            },
+            {
+              article_id: "menafn-1",
+              title: "Kazakhstan GDP update",
+              link:
+                "https://menafn.com/1112053595/Kazakhstans-GDP-To-Approach-400-Billion-In-2026-Tokayev-Says",
+              source_name: "MENAFN",
             },
             {
               title: "Unsafe URL",
@@ -69,10 +77,22 @@ test("news endpoint returns normalized articles and caches successful responses"
     );
     assert.equal(firstResponse.status, 200);
     const firstResult = await firstResponse.json();
-    assert.equal(firstResult.articles.length, 1);
+    assert.equal(firstResult.articles.length, 2);
     assert.equal(firstResult.articles[0].id, "article-1");
+    assert.equal(
+      firstResult.articles[0].link,
+      "https://www.newsonair.gov.in/article-1"
+    );
+    assert.equal(
+      firstResult.articles[0].imageUrl,
+      "https://www.newsonair.gov.in/images/article-1.jpg"
+    );
     assert.equal(requestUrl.searchParams.get("language"), "en,ur");
     assert.equal(requestUrl.searchParams.get("apikey"), "test-key");
+    assert.equal(
+      firstResult.articles[1].link,
+      "https://www.menafn.com/1112053595/Kazakhstans-GDP-To-Approach-400-Billion-In-2026-Tokayev-Says"
+    );
 
     const cachedResponse = await fetch(
       `${baseUrl}/api/news?section=ai&language=en,ur`

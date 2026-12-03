@@ -61,7 +61,7 @@ const BulkUpload2 = () => {
     } else {
       console.log("All blogs submitted successfully.");
       setBlogs([{ title: "", body: "", author: "mario" }]); // Reset fields
-      navigate("/"); // Navigate to the root page after successful submission
+      navigate("/blogs");
     }
   };
 

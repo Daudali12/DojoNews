@@ -43,7 +43,7 @@ const UpdateBlog = () => {
         throw new Error(result.error || "Could not update the blog.");
       }
 
-      navigate("/");
+      navigate("/blogs");
     } catch (requestError) {
       setUpdateError(requestError.message);
     } finally {

@@ -1,4 +1,15 @@
-import React from "react";
+import React, { useState } from "react";
+import worldImage from "./assets/news/world.svg";
+import aiImage from "./assets/news/ai.svg";
+import marketsImage from "./assets/news/markets.svg";
+import pakistanImage from "./assets/news/pakistan.svg";
+
+const fallbackImages = {
+  top: worldImage,
+  ai: aiImage,
+  markets: marketsImage,
+  pakistan: pakistanImage,
+};
 
 function formatPublishedAt(value) {
   if (!value) {
@@ -16,30 +27,30 @@ function formatPublishedAt(value) {
   }).format(date);
 }
 
-function NewsCard({ article, featured = false }) {
+function NewsCard({ article, imageCategory = "top", featured = false }) {
+  const [failedImageUrl, setFailedImageUrl] = useState(null);
   const direction = article.language === "ur" ? "rtl" : "ltr";
+  const imageUnavailable =
+    !article.imageUrl || failedImageUrl === article.imageUrl;
+  const fallbackImage = fallbackImages[imageCategory] || worldImage;
 
   return (
     <article
       className={`news-card${featured ? " news-card--featured" : ""}`}
       dir={direction}
     >
-      {article.imageUrl ? (
-        <img
-          className="news-card-image"
-          src={article.imageUrl}
-          alt=""
-          loading="lazy"
-          referrerPolicy="no-referrer"
-        />
-      ) : (
-        <div
-          className="news-card-image news-card-image--empty"
-          aria-hidden="true"
-        >
-          <span>DOJO NEWS</span>
-        </div>
-      )}
+      <img
+        className={`news-card-image${imageUnavailable ? " news-card-image--illustration" : ""}`}
+        src={imageUnavailable ? fallbackImage : article.imageUrl}
+        alt=""
+        loading="lazy"
+        data-image-fallback={imageUnavailable ? "true" : undefined}
+        onError={() => {
+          if (!imageUnavailable && article.imageUrl) {
+            setFailedImageUrl(article.imageUrl);
+          }
+        }}
+      />
       <div className="news-card-content">
         <div className="news-card-meta">
           <span>{article.source}</span>
