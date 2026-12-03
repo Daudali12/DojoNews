@@ -5,7 +5,7 @@ export const API_BASE_URL = (
   configuredApiUrl ||
   (process.env.NODE_ENV !== "production"
     ? "http://localhost:8000"
-    : "https://dojo-news.vercel.app")
+    : "https://dojoblog-api-production.up.railway.app")
 ).replace(/\/+$/, "");
 
 export const API_CONFIGURATION_ERROR =

@@ -54,11 +54,13 @@ async function ensureDatabaseConnection(req, res, next) {
 const app = createApp({ beforeRoutes: ensureDatabaseConnection });
 
 async function startServer() {
-  await connectToDatabase();
-
   const port = Number(process.env.PORT) || 8000;
   const server = app.listen(port, () => {
     console.log(`DojoBlog API listening on http://localhost:${port}`);
+  });
+
+  connectToDatabase().catch((error) => {
+    console.error("Initial database connection failed:", error.name);
   });
 
   const shutdown = () => {
