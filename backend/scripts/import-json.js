@@ -11,10 +11,10 @@ async function importBlogs() {
     throw new Error("Set MONGODB_URI in backend/.env before importing blogs.");
   }
 
-  const filePath = path.resolve(__dirname, "../../data/db.json");
+  const filePath = path.resolve(__dirname, "../data/db.json");
   const data = JSON.parse(await fs.readFile(filePath, "utf8"));
   if (!Array.isArray(data.blogs)) {
-    throw new Error("data/db.json must contain a blogs array.");
+    throw new Error("backend/data/db.json must contain a blogs array.");
   }
 
   await mongoose.connect(mongoUri);
@@ -23,7 +23,7 @@ async function importBlogs() {
 
   for (const blog of data.blogs) {
     if (!blog.id || !blog.title || !blog.body || !blog.author) {
-      throw new Error("Every blog in data/db.json must have id, title, body, and author.");
+      throw new Error("Every blog in backend/data/db.json must have id, title, body, and author.");
     }
 
     const result = await Blog.updateOne(

@@ -18,7 +18,7 @@ The `/blogs` page lists saved community posts and links to `/blogs/:id` for full
 
 ## Existing JSON blog data
 
-After setting `backend/.env`, run `npm run import-json` from `backend` to import `data/db.json`. The import preserves existing IDs and skips records already present, so it can be safely rerun.
+After setting `backend/.env`, run `npm run import-json` from `backend` to import `backend/data/db.json`. The import preserves existing IDs and skips records already present, so it can be safely rerun.
 
 ## Tests and build
 
