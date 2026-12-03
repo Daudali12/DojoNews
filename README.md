@@ -14,6 +14,8 @@ The API starts only after it connects to MongoDB. `GET /health` reports API and 
 
 The homepage shows world headlines, AI and technology, business and markets, and Pakistan news. News links open their original publishers.
 
+The `/blogs` page lists saved community posts and links to `/blogs/:id` for full posts. Use **Write a story** to add a post; after creating, editing, deleting, or bulk-uploading posts, the app returns to the blog list.
+
 ## Existing JSON blog data
 
 After setting `backend/.env`, run `npm run import-json` from `backend` to import `data/db.json`. The import preserves existing IDs and skips records already present, so it can be safely rerun.
