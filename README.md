@@ -25,17 +25,18 @@ After setting `backend/.env`, run `npm run import-json` from `backend` to import
 - Run backend API tests with `npm test` from `backend`.
 - Run frontend tests and the React production build from `frontend/` with `npm test` and `npm run build`.
 
-## Deploy the backend to Railway and frontend to Vercel
+## Deploy the frontend and backend to Railway
 
-Deploy the backend as a Railway service and keep the React frontend on Vercel:
+Use two Railway services from this repository: the backend API and the React frontend. The frontend service's public domain is the link users open.
 
 1. Push the project to GitHub. `.env` files and `node_modules` are ignored; never commit secrets.
-2. Create or use the Railway backend service with **Root Directory** set to `/backend` and start command `npm start`. The backend listens on Railway's `PORT`.
-3. Add `MONGODB_URI` and `NEWSDATA_API_KEY` as Railway service variables. `CLIENT_URL` is optional for the current frontend; set it to the exact frontend origin if that domain changes.
-4. In Railway, enable **Public Networking** and generate a domain. Verify `<railway-domain>/health` responds with an API/database status. A `503` with `"database":"disconnected"` means the API is reachable but its MongoDB connection still needs configuration.
-5. In the Vercel frontend project (Root Directory `frontend`), the production API URL defaults to `https://dojoblog-api-production.up.railway.app`. If the Railway domain differs, set `REACT_APP_API_URL` to its public base URL, without a trailing slash, then redeploy the frontend.
-6. Confirm news and blog requests go to the Railway domain, not `localhost` or the previous Vercel backend.
+2. Keep the backend service with **Root Directory** `/backend` and start command `npm start`. It listens on Railway's `PORT`.
+3. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` as backend service variables. The backend API domain is `https://dojoblog-api-production.up.railway.app`.
+4. In the same Railway project, add a service from this GitHub repository for the frontend and set **Root Directory** to `/frontend`. `frontend/railway.json` builds the React app and serves its production build.
+5. Add or confirm the frontend service variable `REACT_APP_API_URL=https://dojoblog-api-production.up.railway.app`, then deploy. Enable **Public Networking** on the frontend service and generate a domain; that is the user-facing full-app link.
+6. Copy the frontend domain's origin (for example, `https://your-frontend.up.railway.app`) into the backend service's `CLIENT_URL` variable and redeploy the backend so its CORS policy allows the Railway frontend.
+7. Verify the backend's `/health` endpoint reports `"database":"connected"`, then open the frontend service's generated domain and test news and blogs.
 
-MongoDB Atlas must allow network connections from Railway. Configure Atlas Network Access for the Railway service's outbound traffic. If a broad `0.0.0.0/0` rule is temporarily required for testing, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in the Railway backend service's variables only—never in frontend variables or source code.
+MongoDB Atlas must allow network connections from Railway. Configure Atlas Network Access for the backend service's outbound traffic. If a broad `0.0.0.0/0` rule is temporarily required for testing, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in the Railway backend service's variables only—never in frontend variables or source code.
 
-The backend's `/health` endpoint and API routes connect to MongoDB on demand, reusing the connection while a Vercel function instance remains warm. Local development still connects before listening.
+The backend starts listening before its initial MongoDB connection completes; database-backed blog requests return `503` when MongoDB is unavailable. Local development uses `npm start` in `backend` and `npm start` in `frontend`.
