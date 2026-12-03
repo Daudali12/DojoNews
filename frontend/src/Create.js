@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { blogsUrl } from "./api";
+import { apiFetch, blogsUrl } from "./api";
 const Create = () => {
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -16,7 +16,7 @@ const Create = () => {
     setError(null);
 
     try {
-      const response = await fetch(blogsUrl(), {
+      const response = await apiFetch(blogsUrl(), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(blog),

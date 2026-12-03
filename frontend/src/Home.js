@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from "react";
 import NewsCard from "./NewsCard";
-import { API_BASE_URL } from "./api";
+import {
+  API_BASE_URL,
+  API_CONFIGURATION_ERROR,
+  apiFetch,
+} from "./api";
 
 const sections = [
   { id: "top", title: "World headlines", label: "TOP STORIES" },
@@ -26,12 +30,16 @@ function Home() {
 
     Promise.all(
       sections.map(async (section) => {
-        const url = new URL(`${API_BASE_URL}/api/news`);
-        url.searchParams.set("section", section.id);
-        url.searchParams.set("language", language);
-
         try {
-          const response = await fetch(url, { signal: controller.signal });
+          if (!API_BASE_URL) {
+            throw new Error(API_CONFIGURATION_ERROR);
+          }
+
+          const url = new URL(`${API_BASE_URL}/api/news`);
+          url.searchParams.set("section", section.id);
+          url.searchParams.set("language", language);
+
+          const response = await apiFetch(url, { signal: controller.signal });
           const result = await response.json();
           if (!response.ok) {
             throw new Error(result.error || "Could not load these headlines.");

@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { apiFetch } from "./api";
 
 const useFetch = (url) => {
   const [data, setData] = useState(null);
@@ -7,7 +8,7 @@ const useFetch = (url) => {
 
   useEffect(() => {
     const abortCont = new AbortController();
-    fetch(url, { signal: abortCont.signal })
+    apiFetch(url, { signal: abortCont.signal })
       .then((res) => {
         if (!res.ok) {
           throw Error("Could not fetch the data for that resource");

@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useFetch from "./useFetch";
-import { blogsUrl } from "./api";
+import { apiFetch, blogsUrl } from "./api";
 
 const BlogDetails = () => {
   const { id } = useParams();
@@ -16,7 +16,7 @@ const BlogDetails = () => {
   const handleClick = async () => {
     setDeleteError(null);
     try {
-      const response = await fetch(blogsUrl(blog.id), {
+      const response = await apiFetch(blogsUrl(blog.id), {
         method: "DELETE",
       });
       if (!response.ok) {

@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
 import useFetch from "./useFetch";
-import { blogsUrl } from "./api";
+import { apiFetch, blogsUrl } from "./api";
 
 const UpdateBlog = () => {
   const { id } = useParams();
@@ -33,7 +33,7 @@ const UpdateBlog = () => {
     setUpdateError(null);
 
     try {
-      const response = await fetch(blogsUrl(id), {
+      const response = await apiFetch(blogsUrl(id), {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(updatedBlog),
