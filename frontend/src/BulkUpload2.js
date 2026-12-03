@@ -7,7 +7,6 @@ const BulkUpload2 = () => {
     { title: "", body: "", author: "mario" },
   ]);
   const navigate = useNavigate();
-  const [failedArray, setFailedArray] = useState([]);
   const [error, setError] = useState(false);
 
   // Handle changes to input fields
@@ -56,7 +55,6 @@ const BulkUpload2 = () => {
     }
 
     if (failed.length > 0) {
-      setFailedArray(failed); // Update failed array in state
       setError(true);
     } else {
       console.log("All blogs submitted successfully.");
