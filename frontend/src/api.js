@@ -3,7 +3,9 @@ const configuredApiUrl =
 
 export const API_BASE_URL = (
   configuredApiUrl ||
-  (process.env.NODE_ENV !== "production" ? "http://localhost:8000" : "")
+  (process.env.NODE_ENV !== "production"
+    ? "http://localhost:8000"
+    : "https://dojo-news.vercel.app")
 ).replace(/\/+$/, "");
 
 export const API_CONFIGURATION_ERROR =

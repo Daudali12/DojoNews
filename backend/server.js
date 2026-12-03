@@ -19,7 +19,10 @@ function connectToDatabase() {
 
   if (!connectionPromise) {
     connectionPromise = mongoose
-      .connect(mongoUri)
+      .connect(mongoUri, {
+        serverSelectionTimeoutMS: 8000,
+        connectTimeoutMS: 8000,
+      })
       .then(() => undefined)
       .finally(() => {
         connectionPromise = null;
@@ -30,6 +33,14 @@ function connectToDatabase() {
 }
 
 async function ensureDatabaseConnection(req, res, next) {
+  if (
+    req.path === "/health" ||
+    req.path === "/api/news" ||
+    req.path.startsWith("/api/news/")
+  ) {
+    return next();
+  }
+
   try {
     await connectToDatabase();
   } catch (error) {

@@ -12,10 +12,18 @@ function createApp({
   beforeRoutes,
 } = {}) {
   const app = express();
+  const defaultClientOrigin =
+    process.env.NODE_ENV === "production"
+      ? "https://dojo-news-xjt6.vercel.app"
+      : "http://localhost:3000";
+  const allowedOrigins = [
+    process.env.CLIENT_URL && process.env.CLIENT_URL.replace(/\/+$/, ""),
+    defaultClientOrigin,
+  ].filter((origin, index, origins) => origin && origins.indexOf(origin) === index);
 
   app.use(
     cors({
-      origin: process.env.CLIENT_URL || "http://localhost:3000",
+      origin: allowedOrigins,
     })
   );
   app.use(express.json({ limit: "1mb" }));
@@ -24,9 +32,10 @@ function createApp({
   }
 
   app.get("/health", (req, res) => {
-    res.json({
-      status: "ok",
-      database: mongoose.connection.readyState === 1 ? "connected" : "disconnected",
+    const databaseConnected = mongoose.connection.readyState === 1;
+    res.status(databaseConnected ? 200 : 503).json({
+      status: databaseConnected ? "ok" : "degraded",
+      database: databaseConnected ? "connected" : "disconnected",
     });
   });
   app.use("/blogs", createBlogRouter(BlogModel));

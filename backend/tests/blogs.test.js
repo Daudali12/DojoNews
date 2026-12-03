@@ -113,7 +113,11 @@ test("runs request middleware before API routes", async () => {
 
   try {
     const response = await fetch(middlewareUrl);
-    assert.equal(response.status, 200);
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), {
+      status: "degraded",
+      database: "disconnected",
+    });
     assert.equal(middlewareRan, true);
   } finally {
     await new Promise((resolve, reject) => {

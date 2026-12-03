@@ -32,8 +32,8 @@ Create two Vercel projects from the same GitHub repository:
 1. Push the project to GitHub. `.env` files and `node_modules` are ignored; never commit secrets.
 2. Create the backend Vercel project with **Root Directory** set to `backend`. Vercel detects the exported Express app in `server.js`. Add `MONGODB_URI` and `NEWSDATA_API_KEY` as backend project environment variables, then deploy.
 3. Copy the backend deployment URL and verify its `/health` endpoint reports `"database":"connected"`.
-4. Create the frontend Vercel project with **Root Directory** set to `frontend`. Add `REACT_APP_API_URL` with the backend deployment's base URL (no trailing slash), then deploy. This is a build-time setting, so redeploy after changing it.
-5. Copy the frontend's production origin (for example, `https://your-site.vercel.app`). Set the backend project's `CLIENT_URL` to that exact origin and redeploy the backend.
+4. Create the frontend Vercel project with **Root Directory** set to `frontend`. The production API URL defaults to `https://dojo-news.vercel.app`; if your backend domain differs, set `REACT_APP_API_URL` to its base URL (no trailing slash) and redeploy.
+5. The backend allows the current frontend origin `https://dojo-news-xjt6.vercel.app` by default. If your frontend domain differs, set the backend project's `CLIENT_URL` to that exact origin and redeploy the backend.
 6. Open the frontend deployment and confirm news and blog requests go to the backend Vercel domain, not `localhost`.
 
 MongoDB Atlas must allow network connections from Vercel. Configure Atlas Network Access for the Vercel backend's outbound traffic. If a broad `0.0.0.0/0` rule is temporarily required for testing, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in the backend Vercel project's environment settings only—never in frontend variables or source code.
