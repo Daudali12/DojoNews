@@ -96,3 +96,30 @@ test("blog API validates input and supports create, read, update, and delete", a
   const missingResponse = await fetch(`${baseUrl}/blogs/${createdBlog.id}`);
   assert.equal(missingResponse.status, 404);
 });
+
+test("runs request middleware before API routes", async () => {
+  let middlewareRan = false;
+  const app = createApp({
+    BlogModel: FakeBlog,
+    beforeRoutes: (req, res, next) => {
+      middlewareRan = true;
+      next();
+    },
+  });
+  const middlewareServer = app.listen(0);
+
+  await new Promise((resolve) => middlewareServer.once("listening", resolve));
+  const middlewareUrl = `http://127.0.0.1:${middlewareServer.address().port}/health`;
+
+  try {
+    const response = await fetch(middlewareUrl);
+    assert.equal(response.status, 200);
+    assert.equal(middlewareRan, true);
+  } finally {
+    await new Promise((resolve, reject) => {
+      middlewareServer.close((error) =>
+        error ? reject(error) : resolve()
+      );
+    });
+  }
+});

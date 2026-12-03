@@ -9,6 +9,7 @@ function createApp({
   BlogModel = Blog,
   newsApiKey = process.env.NEWSDATA_API_KEY,
   newsFetch = global.fetch,
+  beforeRoutes,
 } = {}) {
   const app = express();
 
@@ -18,6 +19,9 @@ function createApp({
     })
   );
   app.use(express.json({ limit: "1mb" }));
+  if (beforeRoutes) {
+    app.use(beforeRoutes);
+  }
 
   app.get("/health", (req, res) => {
     res.json({

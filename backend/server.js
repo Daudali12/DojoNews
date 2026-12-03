@@ -3,16 +3,50 @@ require("dotenv").config();
 const mongoose = require("mongoose");
 const createApp = require("./app");
 
-async function startServer() {
+let connectionPromise;
+
+function connectToDatabase() {
   const mongoUri = process.env.MONGODB_URI && process.env.MONGODB_URI.trim();
   if (!mongoUri) {
-    throw new Error("Set MONGODB_URI in backend/.env before starting the API.");
+    return Promise.reject(
+      new Error("Set MONGODB_URI in backend/.env before starting the API.")
+    );
   }
 
-  await mongoose.connect(mongoUri);
+  if (mongoose.connection.readyState === 1) {
+    return Promise.resolve();
+  }
+
+  if (!connectionPromise) {
+    connectionPromise = mongoose
+      .connect(mongoUri)
+      .then(() => undefined)
+      .finally(() => {
+        connectionPromise = null;
+      });
+  }
+
+  return connectionPromise;
+}
+
+async function ensureDatabaseConnection(req, res, next) {
+  try {
+    await connectToDatabase();
+  } catch (error) {
+    console.error("Database connection failed:", error.name);
+    return res.status(503).json({ error: "Database unavailable." });
+  }
+
+  return next();
+}
+
+const app = createApp({ beforeRoutes: ensureDatabaseConnection });
+
+async function startServer() {
+  await connectToDatabase();
 
   const port = Number(process.env.PORT) || 8000;
-  const server = createApp().listen(port, () => {
+  const server = app.listen(port, () => {
     console.log(`DojoBlog API listening on http://localhost:${port}`);
   });
 
@@ -40,4 +74,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = startServer;
+module.exports = app;

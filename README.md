@@ -25,15 +25,17 @@ After setting `backend/.env`, run `npm run import-json` from `backend` to import
 - Run backend API tests with `npm test` from `backend`.
 - Run frontend tests and the React production build from `frontend/` with `npm test` and `npm run build`.
 
-## Public deployment (free tiers)
+## Deploy frontend and backend to Vercel
 
-This setup deploys the React site to Vercel and the Express API to Render. It is suitable for a hobby/demo launch, not a production service: Render's free API sleeps after 15 minutes without traffic and can take about a minute to wake. NewsData.io's free plan can delay stories by up to 12 hours.
+Create two Vercel projects from the same GitHub repository:
 
-1. Push the project to GitHub. `.env` files and `node_modules` are ignored; do not commit secrets.
-2. In Render, create a Blueprint from this repository. Render reads `render.yaml`. Set `MONGODB_URI` from your local `backend/.env` and `NEWSDATA_API_KEY` from NewsData.io in the Render dashboard.
-3. Deploy the API and copy its `https://...onrender.com` URL.
-4. Import the repository into Vercel with `frontend/` as the project root. Set the build command to `npm run build`, output directory to `build`, and add `REACT_APP_API_URL` with the Render API URL (no trailing slash). Redeploy the frontend after setting this build-time variable.
-5. Copy Vercel's production URL, then set Render's `CLIENT_URL` environment variable to that exact origin (for example, `https://your-site.vercel.app`) and redeploy the API.
-6. Confirm the API's `/health` endpoint reports a connected database, then open the Vercel URL.
+1. Push the project to GitHub. `.env` files and `node_modules` are ignored; never commit secrets.
+2. Create the backend Vercel project with **Root Directory** set to `backend`. Vercel detects the exported Express app in `server.js`. Add `MONGODB_URI` and `NEWSDATA_API_KEY` as backend project environment variables, then deploy.
+3. Copy the backend deployment URL and verify its `/health` endpoint reports `"database":"connected"`.
+4. Create the frontend Vercel project with **Root Directory** set to `frontend`. Add `REACT_APP_API_URL` with the backend deployment's base URL (no trailing slash), then deploy. This is a build-time setting, so redeploy after changing it.
+5. Copy the frontend's production origin (for example, `https://your-site.vercel.app`). Set the backend project's `CLIENT_URL` to that exact origin and redeploy the backend.
+6. Open the frontend deployment and confirm news and blog requests go to the backend Vercel domain, not `localhost`.
 
-MongoDB Atlas must allow connections from Render. Free Render services do not provide a fixed outbound IP, so Atlas may require `0.0.0.0/0`; if so, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in Render's environment settings only—never in Vercel or frontend code.
+MongoDB Atlas must allow network connections from Vercel. Configure Atlas Network Access for the Vercel backend's outbound traffic. If a broad `0.0.0.0/0` rule is temporarily required for testing, use a unique strong database password and restrict the database user to only the application's database. Keep `MONGODB_URI` and `NEWSDATA_API_KEY` in the backend Vercel project's environment settings only—never in frontend variables or source code.
+
+The backend's `/health` endpoint and API routes connect to MongoDB on demand, reusing the connection while a Vercel function instance remains warm. Local development still connects before listening.
