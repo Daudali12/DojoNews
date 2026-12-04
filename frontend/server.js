@@ -51,18 +51,25 @@ async function apiJson(pathname) {
 }
 
 app.get("/", async (req, res) => {
-  let posts = [];
+  let articles = [];
   try {
-    const result = await apiJson("/api/posts?limit=4");
-    posts = result.posts || [];
+    const result = await apiJson("/api/news?section=top&language=en,ur");
+    articles = result.articles || [];
   } catch (error) {
-    console.error("Homepage prerender data unavailable:", error.message);
+    console.error("Homepage headlines unavailable:", error.message);
   }
-  const cards = posts.map((post) => {
-    const url = `/blogs/${encodeURIComponent(post.slug || post.id)}`;
-    return `<article class="home-story-card"><p class="post-category">${escapeHtml(post.category)}</p><h3><a href="${escapeHtml(url)}">${escapeHtml(post.title)}</a></h3><p>${escapeHtml(post.excerpt)}</p><a class="read-story" href="${escapeHtml(url)}">Read story</a></article>`;
+  const cards = articles.slice(0, 6).map((article) => {
+    const image = article.imageUrl
+      ? `<img class="news-card-image" src="${escapeHtml(article.imageUrl)}" alt="" loading="lazy" />`
+      : "";
+    let link = "#top-stories";
+    try {
+      const parsedLink = new URL(article.link);
+      if (["http:", "https:"].includes(parsedLink.protocol)) link = parsedLink.href;
+    } catch {}
+    return `<article class="news-card">${image}<div class="news-card-content"><div class="news-card-meta"><span>${escapeHtml(article.source)}</span><time>${escapeHtml(article.publishedAt)}</time></div><h3><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)}</a></h3><p>${escapeHtml(article.description)}</p><a class="read-story" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Read at source</a></div></article>`;
   }).join("");
-  const markup = `<main class="news-home"><header class="news-toolbar"><div><p class="eyebrow">YOUR DAILY GLOBAL BRIEFING</p><h1>News that moves the world.</h1><p>AI, international markets and the stories shaping today.</p></div></header><section class="home-latest-stories"><div class="section-heading"><div><p class="eyebrow">DOJO JOURNAL</p><h2>Latest stories</h2></div><a href="/blogs">All stories →</a></div><div class="news-grid">${cards || "<p>No published stories yet.</p>"}</div></section></main>`;
+  const markup = `<main class="news-home"><header class="news-toolbar"><div><p class="eyebrow">YOUR DAILY GLOBAL BRIEFING</p><h1>News that moves the world.</h1><p>AI, international markets and the stories shaping today.</p></div></header><section class="home-latest-stories"><div class="section-heading"><div><p class="eyebrow">LATEST HEADLINES</p><h2>Latest news</h2></div></div><div class="news-grid">${cards || "<p>No latest headlines are available right now.</p>"}</div></section></main>`;
   const canonical = originFor(req);
   return sendPage(req, res, {
     title: "Dojo News | Global Headlines",
@@ -71,7 +78,6 @@ app.get("/", async (req, res) => {
     markup,
   });
 });
-
 app.get("/blogs", async (req, res) => {
   const params = new URLSearchParams({ limit: "10", page: String(Math.max(1, Number.parseInt(req.query.page, 10) || 1)) });
   for (const key of ["q", "category"]) {

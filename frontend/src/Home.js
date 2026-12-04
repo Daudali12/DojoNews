@@ -5,7 +5,6 @@ import {
   API_CONFIGURATION_ERROR,
   apiFetch,
 } from "./api";
-import { Link } from "react-router-dom";
 
 const sections = [
   { id: "top", title: "World headlines", label: "TOP STORIES" },
@@ -24,7 +23,6 @@ function Home() {
   const [language, setLanguage] = useState("en,ur");
   const [feeds, setFeeds] = useState({});
   const [isLoading, setIsLoading] = useState(true);
-  const [latestPosts, setLatestPosts] = useState([]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -61,15 +59,6 @@ function Home() {
       }
 
       setFeeds(Object.fromEntries(results.filter(Boolean)));
-      try {
-        const postsUrl = new URL(`${API_BASE_URL}/api/posts`);
-        postsUrl.searchParams.set("limit", "4");
-        const response = await apiFetch(postsUrl, { signal: controller.signal });
-        const result = await response.json();
-        if (response.ok) setLatestPosts(result.posts || []);
-      } catch (error) {
-        if (!controller.signal.aborted) setLatestPosts([]);
-      }
       setIsLoading(false);
     });
 
@@ -79,6 +68,16 @@ function Home() {
   const leadArticle = feeds.top?.articles?.[0] || feeds.ai?.articles?.[0];
   const leadImageCategory = feeds.top?.articles?.[0] ? "top" : "ai";
   const leadError = feeds.top?.error || feeds.ai?.error;
+  const latestNews = [
+    ...new Map(
+      sections
+        .flatMap((section) => feeds[section.id]?.articles || [])
+        .filter((article) => article.id !== leadArticle?.id)
+        .map((article) => [article.id, article])
+    ).values(),
+  ]
+    .sort((first, second) => new Date(second.publishedAt || 0) - new Date(first.publishedAt || 0))
+    .slice(0, 6);
   const isUrduOnly = language === "ur";
 
   return (
@@ -202,27 +201,23 @@ function Home() {
         })}
       </div>
 
-      <section className="home-latest-stories" aria-labelledby="latest-stories-title">
+      <section className="home-latest-stories" aria-labelledby="latest-news-title">
         <div className="section-heading">
-          <div><p className="eyebrow">DOJO JOURNAL</p><h2 id="latest-stories-title">Latest stories</h2></div>
-          <Link to="/blogs">All stories <span aria-hidden="true">→</span></Link>
+          <div><p className="eyebrow">LATEST HEADLINES</p><h2 id="latest-news-title">Latest news</h2></div>
+          <a href="#top-stories">Browse headlines <span aria-hidden="true">&rarr;</span></a>
         </div>
-        {latestPosts.length > 0 ? (
+        {latestNews.length > 0 ? (
           <div className="news-grid">
-            {latestPosts.map((post) => (
-              <article className="home-story-card" key={post.id}>
-                <p className="post-category">{post.category}</p>
-                <h3><Link to={`/blogs/${encodeURIComponent(post.slug)}`}>{post.title}</Link></h3>
-                <p>{post.excerpt}</p>
-                <Link className="read-story" to={`/blogs/${encodeURIComponent(post.slug)}`}>Read story <span aria-hidden="true">→</span></Link>
-              </article>
+            {latestNews.map((article) => (
+              <NewsCard key={article.id} article={article} imageCategory="top" />
             ))}
           </div>
         ) : (
-          <p className="feed-notice" role="status">{isLoading ? "Loading published stories…" : "No published stories yet."}</p>
+          <p className="feed-notice" role="status">
+            {isLoading ? "Loading latest news..." : feeds.top?.error || "No latest headlines are available right now."}
+          </p>
         )}
       </section>
-
       <footer className="news-footer">
         <span>DOJO NEWS</span>
         <span>Headlines link to their original publishers.</span>
