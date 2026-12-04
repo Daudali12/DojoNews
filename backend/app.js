@@ -69,6 +69,7 @@ function createApp({
   SettingsModel = AutomationSettings,
   AuditEventModel = AuditEvent,
   newsApiKey = process.env.NEWSDATA_API_KEY,
+  newsProviderUrl = process.env.NEWS_API_URL,
   newsFetch = global.fetch,
   beforeRoutes,
   sessionStore,
@@ -309,7 +310,11 @@ function createApp({
       return res.type("html").send(html);
     });
   app.use("/blogs", createBlogRouter(BlogModel));
-  app.use("/api/news", createNewsRouter({ apiKey: newsApiKey, fetchImpl: newsFetch }));
+  app.use("/api/news", createNewsRouter({
+    apiKey: newsApiKey,
+    providerUrl: newsProviderUrl,
+    fetchImpl: newsFetch,
+  }));
   app.use("/api", createPostsRouter({ BlogModel, RevisionModel }));
 
   const buildPath = path.resolve(__dirname, "..", "frontend", "build");
@@ -326,7 +331,13 @@ function createApp({
       return next(error);
     }
 
-    console.error("Request failed:", error.name);
+    console.error(
+      "Request failed:",
+      req.method,
+      req.path,
+      error.name,
+      error.message
+    );
     res.status(error.status || 500).json({
       error: error.status === 400
         ? "Invalid request body."

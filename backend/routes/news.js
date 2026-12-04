@@ -1,6 +1,6 @@
 const express = require("express");
 
-const providerUrl = "https://newsdata.io/api/1/latest";
+const defaultProviderUrl = "https://newsdata.io/api/2/news";
 const cacheDurationMs = 15 * 60 * 1000;
 const sections = {
   top: { category: "world" },
@@ -44,15 +44,35 @@ function normalizeNewsLink(value) {
   return url.toString();
 }
 
-function createNewsRouter({ apiKey, fetchImpl = global.fetch } = {}) {
+function createNewsRouter({
+  apiKey,
+  providerUrl = defaultProviderUrl,
+  fetchImpl = global.fetch,
+} = {}) {
   const router = express.Router();
   const cache = new Map();
 
+  let configuredUrl;
+  try {
+    configuredUrl = new URL(providerUrl || defaultProviderUrl);
+  } catch {
+    configuredUrl = null;
+  }
+  const configuredKey =
+    apiKey || configuredUrl?.searchParams.get("apikey") || "";
+
   router.get("/", async (req, res) => {
-    if (!apiKey) {
+    if (!configuredKey) {
       return res.status(503).json({
-        error: "News API key is missing. Add NEWSDATA_API_KEY to backend/.env.",
+        error: "News API key is missing. Add NEWSDATA_API_KEY to the backend service variables.",
       });
+    }
+    if (
+      !configuredUrl ||
+      configuredUrl.protocol !== "https:" ||
+      !["newsdata.io", "www.newsdata.io"].includes(configuredUrl.hostname)
+    ) {
+      return res.status(503).json({ error: "News API URL is invalid. Use the HTTPS NewsData.io endpoint." });
     }
 
     const section = req.query.section;
@@ -76,8 +96,8 @@ function createNewsRouter({ apiKey, fetchImpl = global.fetch } = {}) {
       return res.json(cached.data);
     }
 
-    const url = new URL(providerUrl);
-    url.searchParams.set("apikey", apiKey);
+    const url = new URL(configuredUrl);
+    url.searchParams.set("apikey", configuredKey);
     url.searchParams.set("language", normalizedLanguage);
     for (const [key, value] of Object.entries(sections[section])) {
       url.searchParams.set(key, value);
@@ -116,26 +136,30 @@ function createNewsRouter({ apiKey, fetchImpl = global.fetch } = {}) {
     }
 
     if (payload.status !== "success" || !Array.isArray(payload.results)) {
-      console.error("News provider returned an unsuccessful response.");
+      console.error(
+        "News provider returned an unsuccessful response:",
+        payload.code || payload.status || "unknown",
+        payload.message || payload.results?.message || ""
+      );
       return res.status(502).json({
-        error: "News provider could not return articles for this request.",
+        error: "News provider could not return articles. Check the API key, plan limits, and Railway logs.",
       });
     }
 
     const articles = payload.results
       .map((article) => {
-        const link = normalizeNewsLink(article.link);
+        const link = normalizeNewsLink(article.url || article.link);
         if (typeof article.title !== "string" || !link) {
           return null;
         }
 
         return {
-          id: article.article_id || link,
+          id: article.id || article.article_id || link,
           title: article.title,
-          description: article.description || "",
-          imageUrl: normalizeNewsUrl(article.image_url),
-          source: article.source_name || article.source_id || "News source",
-          publishedAt: article.pubDate || null,
+          description: article.meta_description || article.description || article.ai?.summary || "",
+          imageUrl: normalizeNewsUrl(article.media?.image_url || article.image_url),
+          source: article.source?.name || article.source_name || article.source_id || "News source",
+          publishedAt: article.published_at || article.pubDate || null,
           language: article.language || null,
           link,
         };

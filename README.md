@@ -5,7 +5,7 @@ DojoBlog uses a React frontend in `frontend/`, an Express API in `backend/`, and
 ## Local setup
 
 1. Put the MongoDB Atlas connection string in `backend/.env` as `MONGODB_URI`. Replace the password placeholder locally; do not share the URI or commit `.env`.
-2. Create a free NewsData.io account, then add its API key to `backend/.env` as `NEWSDATA_API_KEY`. Keep the key on the server; never expose it in React or commit `.env`.
+2. Create a NewsData.io account, then add its API key to `backend/.env` as `NEWSDATA_API_KEY`. The backend uses `https://newsdata.io/api/2/news` by default; override it with backend-only `NEWS_API_URL` if needed. Keep the key on the server; never expose it in React or commit `.env`.
 3. Generate a long random session secret (for example, `node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"`) and put it in `backend/.env` as `SESSION_SECRET`. Do not commit or share the value.
 4. In one terminal, run `cd frontend` and then `npm start` to start React on `http://localhost:3000`.
 5. In another terminal, run `cd backend` and then `npm start` to start the API on `http://localhost:8000`.
@@ -47,7 +47,7 @@ Use two Railway services from this repository: the backend API and the React fro
 
 1. Push the project to GitHub. `.env` files and `node_modules` are ignored; never commit secrets.
 2. Keep the backend service with **Root Directory** `/backend` and start command `npm start`. It listens on Railway's `PORT`.
-3. Keep `MONGODB_URI`, `NEWSDATA_API_KEY`, and a strong random `SESSION_SECRET` as backend service variables. The backend API domain is `https://dojoblog-api-production.up.railway.app`.
+3. Keep `MONGODB_URI`, `NEWSDATA_API_KEY`, and a strong random `SESSION_SECRET` as backend service variables. The API uses NewsData.io V2 (`https://newsdata.io/api/2/news`); set `NEWS_API_URL` only if using a different NewsData.io endpoint. The backend API domain is `https://dojoblog-api-production.up.railway.app`.
 4. In the same Railway project, add a service from this GitHub repository for the frontend and set **Root Directory** to `/frontend`. `frontend/railway.json` builds the React app; `frontend/server.js` serves it and prerenders the homepage, story list, and article HTML using public API data.
 5. Add or confirm the frontend service variable `REACT_APP_API_URL=https://dojoblog-api-production.up.railway.app`, then deploy. Enable **Public Networking** on the frontend service and generate a domain; that is the user-facing full-app link.
 6. Copy the frontend domain's origin (for example, `https://your-frontend.up.railway.app`) into the backend service's `CLIENT_URL` variable and redeploy the backend so its CORS policy allows the Railway frontend.
