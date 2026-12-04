@@ -259,7 +259,7 @@ function createPostsRouter({
     }
 
     const query = filters.length === 1 ? filters[0] : { $and: filters };
-    const [posts, total, categories] = await Promise.all([
+    const [postsResult, totalResult, categoriesResult] = await Promise.allSettled([
       BlogModel.find(query)
         .sort({ publishedAt: -1, createdAt: -1 })
         .skip((page - 1) * limit)
@@ -267,10 +267,33 @@ function createPostsRouter({
       BlogModel.countDocuments(query),
       BlogModel.distinct("category", publicStatusFilter),
     ]);
+    if (postsResult.status === "rejected") throw postsResult.reason;
 
-    const serializedPosts = await Promise.all(
-      posts.map(async (post) => serializePublicPost(await attachPublishedMetadata(post), await sourceLinksForPost(post)))
-    );
+    const posts = postsResult.value;
+    const total = totalResult.status === "fulfilled" ? totalResult.value : posts.length;
+    const categories = categoriesResult.status === "fulfilled" ? categoriesResult.value : [];
+    if (totalResult.status === "rejected" || categoriesResult.status === "rejected") {
+      console.error(
+        "Public post list metadata query failed:",
+        totalResult.status === "rejected" ? totalResult.reason.name : categoriesResult.reason.name
+      );
+    }
+
+    const serializedPosts = await Promise.all(posts.map(async (post) => {
+      let metadataPost = post;
+      let sources = [];
+      try {
+        metadataPost = await attachPublishedMetadata(post);
+      } catch (error) {
+        console.error("Published post metadata lookup failed:", error.name);
+      }
+      try {
+        sources = await sourceLinksForPost(post);
+      } catch (error) {
+        console.error("Published post source lookup failed:", error.name);
+      }
+      return serializePublicPost(metadataPost, sources);
+    }));
     res.json({
       posts: serializedPosts,
       page,
