@@ -1,9 +1,22 @@
 import { Link, useLocation } from "react-router-dom";
+import { useState } from "react";
+import { useAuth } from "./AuthContext";
 
 function Navbar() {
   const { pathname, hash } = useLocation();
+  const { user, authError, logout } = useAuth();
+  const [logoutError, setLogoutError] = useState("");
   const currentHash = pathname === "/" ? hash : "";
   const isBlogPage = pathname === "/blogs" || pathname.startsWith("/blogs/");
+
+  const handleLogout = async () => {
+    setLogoutError("");
+    try {
+      await logout();
+    } catch (error) {
+      setLogoutError(error.message);
+    }
+  };
 
   return (
     <header className="site-header">
@@ -35,7 +48,7 @@ function Navbar() {
           </span>
         </Link>
         <p className="masthead-note">A clearer view of what matters.</p>
-        <Link className="write-link" to="/create">
+        <Link className="write-link" to="/dashboard/posts/new">
           <span className="write-link-icon" aria-hidden="true">
             +
           </span>
@@ -74,15 +87,35 @@ function Navbar() {
           Pakistan
         </a>
         <Link className={isBlogPage ? "is-active" : ""} to="/blogs">
-          Blog
+          Stories
         </Link>
-        <Link
-          className={`nav-blog-link${pathname === "/addBulk2" ? " is-active" : ""}`}
-          to="/addBulk2"
-        >
-          Blog tools
-        </Link>
+        {user ? (
+          <>
+            {user.role === "admin" && (
+              <Link
+                className={`nav-blog-link${pathname.startsWith("/admin") ? " is-active" : ""}`}
+                to="/admin/sources"
+              >
+                Sources
+              </Link>
+            )}
+            <Link
+              className={`nav-blog-link${pathname.startsWith("/dashboard") ? " is-active" : ""}`}
+              to="/dashboard/posts"
+            >
+              My stories
+            </Link>
+            <button className="nav-auth-button" onClick={handleLogout} type="button">
+              Sign out
+            </button>
+          </>
+        ) : (
+          <Link className="nav-blog-link" to="/login">Sign in</Link>
+        )}
       </nav>
+      {(authError || logoutError) && (
+        <p className="nav-error" role="alert">{authError || logoutError}</p>
+      )}
     </header>
   );
 }

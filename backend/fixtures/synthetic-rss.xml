@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>DojoNews Synthetic Feed</title>
+    <link>https://fixture.example/news</link>
+    <description>Synthetic staging source for acceptance tests.</description>
+    <item>
+      <title>Parliament approves election reform bill</title>
+      <link>https://fixture.example/politics/election-reform</link>
+      <guid>fixture-politics-1</guid>
+      <pubDate>FIXTURE_PUBDATE</pubDate>
+      <description>Lawmakers approved a new election reform bill after a final vote.</description>
+    </item>
+    <item>
+      <title>Technology service expands artificial intelligence safeguards</title>
+      <link>https://fixture.example/ai/safeguards</link>
+      <guid>fixture-ai-1</guid>
+      <pubDate>FIXTURE_PUBDATE</pubDate>
+      <description>The organization added model oversight and automated safeguards.</description>
+    </item>
+    <item>
+      <title>Markets react to inflation report</title>
+      <link>https://fixture.example/markets/inflation</link>
+      <guid>fixture-markets-1</guid>
+      <pubDate>FIXTURE_PUBDATE</pubDate>
+      <description>Investors reviewed the latest inflation and interest-rate report.</description>
+    </item>
+  </channel>
+</rss>

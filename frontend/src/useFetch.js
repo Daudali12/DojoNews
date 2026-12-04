@@ -9,11 +9,12 @@ const useFetch = (url) => {
   useEffect(() => {
     const abortCont = new AbortController();
     apiFetch(url, { signal: abortCont.signal })
-      .then((res) => {
+      .then(async (res) => {
+        const result = await res.json();
         if (!res.ok) {
-          throw Error("Could not fetch the data for that resource");
+          throw Error(result.error || "Could not fetch the data for that resource");
         }
-        return res.json();
+        return result;
       })
       .then((data) => {
         setData(data);
@@ -21,10 +22,7 @@ const useFetch = (url) => {
         setError(null);
       })
       .catch((e) => {
-        console.log(e.message);
-        if (e.name === "AbortError") {
-          console.log("fetch aborted");
-        } else {
+        if (e.name !== "AbortError") {
           setIsPending(false);
           setError(e.message);
         }

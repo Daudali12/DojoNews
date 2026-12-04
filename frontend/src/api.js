@@ -16,8 +16,23 @@ export const apiFetch = (url, options) => {
     return Promise.reject(new Error(API_CONFIGURATION_ERROR));
   }
 
-  return fetch(url, options);
+  return fetch(url, {
+    ...options,
+    credentials: options?.credentials || "include",
+  });
 };
 
+export const authUrl = (path = "") => `${API_BASE_URL}/api/auth${path}`;
+
+export const postsUrl = (path = "") => `${API_BASE_URL}/api/posts${path}`;
+
+export const dashboardPostsUrl = (path = "") =>
+  `${API_BASE_URL}/api/dashboard/posts${path}`;
+
+export const dashboardUploadsUrl = (path = "") =>
+  `${API_BASE_URL}/api/dashboard/uploads${path}`;
+
+export const adminUrl = (path = "") => `${API_BASE_URL}/api/admin${path}`;
+
 export const blogsUrl = (id) =>
-  `${API_BASE_URL}/blogs${id === undefined ? "" : `/${encodeURIComponent(id)}`}`;
+  postsUrl(id === undefined ? "" : `/${encodeURIComponent(id)}`);

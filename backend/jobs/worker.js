@@ -1,0 +1,168 @@
+const crypto = require("node:crypto");
+const Job = require("../models/Job");
+const NewsItem = require("../models/NewsItem");
+const Source = require("../models/Source");
+const Story = require("../models/Story");
+const AutomationSettings = require("../models/AutomationSettings");
+const Blog = require("../models/Blog");
+const PostRevision = require("../models/PostRevision");
+const AuditEvent = require("../models/AuditEvent");
+const { publishAutomatedStory } = require("../automation/publishing");
+const { ingestSource } = require("../ingestion/pipeline");
+const {
+  DEFAULT_LEASE_MS,
+  claimNextJob,
+  completeJob,
+  enqueueDueSourceJobs,
+  ensureDefaultGdeltSource,
+  enqueueCandidateStoryJobs,
+  failJob,
+  renewJobLease,
+} = require("./queue");
+
+function createWorker({
+  JobModel = Job,
+  NewsItemModel = NewsItem,
+  SourceModel = Source,
+  StoryModel = Story,
+  SettingsModel = AutomationSettings,
+  BlogModel = Blog,
+  RevisionModel = PostRevision,
+  AuditEventModel = AuditEvent,
+  workerId = `worker-${crypto.randomUUID()}`,
+  safeFetch,
+  logger = console,
+  pollIntervalMs = 15000,
+  leaseMs = DEFAULT_LEASE_MS,
+  maxJobsPerTick = Math.min(8, Math.max(1, Number.parseInt(process.env.WORKER_CONCURRENCY, 10) || 1)),
+} = {}) {
+  let timer;
+  let active = false;
+  let stopped = false;
+  const concurrency = Math.min(8, Math.max(1, Number.parseInt(maxJobsPerTick, 10) || 1));
+
+  async function processOneJob(now = new Date()) {
+    const job = await claimNextJob({ JobModel, workerId, now, leaseMs });
+    if (!job) {
+      return false;
+    }
+
+    let leaseTimer;
+    try {
+      leaseTimer = setInterval(() => {
+        renewJobLease({ JobModel, jobId: job._id, workerId, leaseMs }).catch((error) => {
+          logger.error(`Job ${job._id} lease renewal failed: ${error.message}`);
+        });
+      }, Math.max(1000, Math.floor(leaseMs / 3)));
+
+      if (job.type === "ingest-source") {
+        const source = await SourceModel.findById(job.entityId);
+        if (!source || !source.enabled) {
+          await completeJob({ JobModel, jobId: job._id, workerId });
+          return true;
+        }
+        const ingestionOptions = { NewsItemModel, StoryModel };
+        if (safeFetch) {
+          ingestionOptions.safeFetch = safeFetch;
+        }
+        const result = await ingestSource(source, ingestionOptions);
+        source.lastFetchAt = new Date();
+        source.lastFetchStatus = result.warnings.length ? "partial" : "success";
+        source.lastFetchError = result.warnings.join(" | ").slice(0, 500);
+        await source.save();
+        logger.info(
+          `Ingested source ${source.name}: ${result.newItems} new, ${result.duplicates} duplicate, ${result.ambiguous} ambiguous, ${result.warnings.length} warning(s).`
+        );
+      } else if (job.type === "generate-post") {
+        const story = await StoryModel.findById(job.entityId);
+        if (!story || story.selectionStatus === "ambiguous") {
+          await completeJob({ JobModel, jobId: job._id, workerId });
+          return true;
+        }
+        const result = await publishAutomatedStory({
+          story,
+          NewsItemModel,
+          StoryModel,
+          BlogModel,
+          RevisionModel,
+          AuditEventModel,
+          SettingsModel,
+          now,
+        });
+        logger.info(`Automated post ${result.status}: ${result.postId}.`);
+      } else {
+        throw new Error(`Unsupported job type: ${job.type}`);
+      }
+      await completeJob({ JobModel, jobId: job._id, workerId });
+      return true;
+    } catch (error) {
+      logger.error(`Job ${job._id} failed: ${error.message}`);
+      if (job.type === "ingest-source") {
+        await SourceModel.updateOne(
+          { _id: job.entityId },
+          {
+            $set: {
+              lastFetchAt: new Date(),
+              lastFetchStatus: "failed",
+              lastFetchError: String(error.message || error).slice(0, 500),
+            },
+          }
+        );
+      }
+      const status = await failJob({ JobModel, job, workerId, error });
+      logger.info(`Job ${job._id} is ${status}.`);
+      return true;
+    } finally {
+      if (leaseTimer) {
+        clearInterval(leaseTimer);
+      }
+    }
+  }
+
+  async function tick(now = new Date()) {
+    if (active || stopped) {
+      return;
+    }
+    active = true;
+    try {
+      await ensureDefaultGdeltSource(SourceModel);
+      await enqueueDueSourceJobs({ SourceModel, JobModel, SettingsModel, now });
+      await enqueueCandidateStoryJobs({ JobModel, StoryModel, now });
+      let processed = 0;
+      while (processed < concurrency) {
+        const batchSize = concurrency - processed;
+        const outcomes = await Promise.all(
+          Array.from({ length: batchSize }, () => processOneJob(now))
+        );
+        const claimed = outcomes.filter(Boolean).length;
+        processed += claimed;
+        if (claimed === 0) break;
+      }
+    } finally {
+      active = false;
+    }
+  }
+
+  function start() {
+    if (timer) {
+      return;
+    }
+    stopped = false;
+    timer = setInterval(() => {
+      tick().catch((error) => logger.error(`Worker cycle failed: ${error.message}`));
+    }, pollIntervalMs);
+    tick().catch((error) => logger.error(`Initial worker cycle failed: ${error.message}`));
+  }
+
+  function stop() {
+    stopped = true;
+    if (timer) {
+      clearInterval(timer);
+      timer = undefined;
+    }
+  }
+
+  return { processOneJob, start, stop, tick, workerId };
+}
+
+module.exports = { createWorker };

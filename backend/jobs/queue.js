@@ -1,0 +1,293 @@
+const crypto = require("node:crypto");
+
+const MAX_ATTEMPTS = 5;
+const DEFAULT_LEASE_MS = 5 * 60 * 1000;
+
+function scheduledAtUtc(now, clockTime) {
+  const [hours, minutes] = clockTime.split(":").map(Number);
+  return new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      hours,
+      minutes
+    )
+  );
+}
+
+function utcDateKey(date) {
+  return date.toISOString().slice(0, 10);
+}
+
+function configuredRunTimeUtc(settings) {
+  const runTime = process.env.DAILY_RUN_TIME_UTC || settings.dailyRunTimeUtc || "09:00";
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(runTime)) {
+    throw new Error("DAILY_RUN_TIME_UTC must use 24-hour HH:mm UTC format.");
+  }
+  return runTime;
+}
+
+async function ensureDefaultGdeltSource(SourceModel) {
+  return SourceModel.findOneAndUpdate(
+    { systemKey: "gdelt-doc" },
+    {
+      $setOnInsert: {
+        systemKey: "gdelt-doc",
+        name: "GDELT DOC API",
+        type: "gdelt",
+        enabled: true,
+        categories: ["politics", "ai", "cybersecurity", "markets"],
+        permittedContentScope: "summary",
+        pollingIntervalMinutes: 1440,
+        maxItemsPerPoll: 100,
+      },
+    },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+}
+
+async function enqueueDueSourceJobs({
+  SourceModel,
+  JobModel,
+  SettingsModel,
+  now = new Date(),
+}) {
+  const settings = await SettingsModel.findOneAndUpdate(
+    { _id: "global" },
+    { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: true } },
+    { upsert: true, new: true, setDefaultsOnInsert: true }
+  );
+  if (!settings.enabled) {
+    return 0;
+  }
+
+  const scheduledAt = scheduledAtUtc(now, configuredRunTimeUtc(settings));
+  const sources = await SourceModel.find({ enabled: true });
+  let enqueued = 0;
+  for (const source of sources) {
+    const pendingJob = await JobModel.exists({
+      entityId: source._id,
+      type: "ingest-source",
+      status: { $in: ["queued", "running"] },
+    });
+    if (pendingJob) {
+      continue;
+    }
+
+    const intervalMs = source.pollingIntervalMinutes * 60 * 1000;
+    if (source.lastFetchAt && now.getTime() - source.lastFetchAt.getTime() < intervalMs) {
+      continue;
+    }
+
+    const dailySchedule = source.pollingIntervalMinutes >= 1440;
+    if (dailySchedule && now < scheduledAt) {
+      continue;
+    }
+
+    const runAt = dailySchedule ? scheduledAt : now;
+    const scheduleKey = dailySchedule
+      ? utcDateKey(scheduledAt)
+      : Math.floor(now.getTime() / intervalMs);
+    const idempotencyKey = `${dailySchedule ? "daily" : "interval"}:${source._id}:${scheduleKey}`;
+    try {
+      const result = await JobModel.updateOne(
+        { idempotencyKey },
+        {
+          $setOnInsert: {
+            type: "ingest-source",
+            idempotencyKey,
+            entityId: source._id,
+            status: "queued",
+            runAt,
+            maxAttempts: MAX_ATTEMPTS,
+          },
+        },
+        { upsert: true }
+      );
+      if (result.upsertedCount) {
+        enqueued += 1;
+      }
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+    }
+  }
+  return enqueued;
+}
+
+async function enqueueManualSourceJob({ JobModel, sourceId, now = new Date() }) {
+  const idempotencyKey = `manual:${sourceId}:${crypto.randomUUID()}`;
+  const job = new JobModel({
+    type: "ingest-source",
+    idempotencyKey,
+    entityId: sourceId,
+    status: "queued",
+    runAt: now,
+    maxAttempts: MAX_ATTEMPTS,
+  });
+  await job.save();
+  return job;
+}
+
+async function enqueueCandidateStoryJobs({
+  JobModel,
+  StoryModel,
+  now = new Date(),
+}) {
+  const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
+  const stories = await StoryModel.find({
+    selectionStatus: "candidate",
+    freshnessAt: { $gte: cutoff, $lte: now },
+  }).sort({ freshnessAt: -1 });
+  let enqueued = 0;
+  for (const story of stories) {
+    const idempotencyKey = `generate:${story._id}`;
+    try {
+      const result = await JobModel.updateOne(
+        { idempotencyKey },
+        {
+          $setOnInsert: {
+            type: "generate-post",
+            idempotencyKey,
+            entityId: story._id,
+            status: "queued",
+            runAt: now,
+            maxAttempts: MAX_ATTEMPTS,
+          },
+        },
+        { upsert: true }
+      );
+      if (result.upsertedCount) {
+        enqueued += 1;
+      }
+    } catch (error) {
+      if (error.code !== 11000) {
+        throw error;
+      }
+    }
+  }
+  return enqueued;
+}
+
+async function claimNextJob({
+  JobModel,
+  workerId,
+  now = new Date(),
+  leaseMs = DEFAULT_LEASE_MS,
+}) {
+  await JobModel.updateMany(
+    {
+      status: "running",
+      leaseExpiresAt: { $lte: now },
+      $expr: { $gte: ["$attemptCount", "$maxAttempts"] },
+    },
+    {
+      $set: {
+        status: "failed",
+        finishedAt: now,
+        lockedBy: "",
+        leaseExpiresAt: null,
+        lastError: "Worker lease expired after the final attempt.",
+      },
+    }
+  );
+
+  return JobModel.findOneAndUpdate(
+    {
+      $or: [
+        { status: "queued", runAt: { $lte: now } },
+        {
+          status: "running",
+          leaseExpiresAt: { $lte: now },
+          attemptCount: { $lt: MAX_ATTEMPTS },
+        },
+      ],
+    },
+    {
+      $set: {
+        status: "running",
+        lockedBy: workerId,
+        leaseExpiresAt: new Date(now.getTime() + leaseMs),
+        startedAt: now,
+        lastError: "",
+      },
+      $inc: { attemptCount: 1 },
+    },
+    {
+      new: true,
+      sort: { runAt: 1, createdAt: 1 },
+    }
+  );
+}
+
+async function renewJobLease({
+  JobModel,
+  jobId,
+  workerId,
+  now = new Date(),
+  leaseMs = DEFAULT_LEASE_MS,
+}) {
+  const result = await JobModel.updateOne(
+    { _id: jobId, status: "running", lockedBy: workerId },
+    { $set: { leaseExpiresAt: new Date(now.getTime() + leaseMs) } }
+  );
+  if (!result.modifiedCount) {
+    throw new Error("Worker no longer owns the job lease.");
+  }
+}
+
+async function completeJob({ JobModel, jobId, workerId, now = new Date() }) {
+  const result = await JobModel.updateOne(
+    { _id: jobId, status: "running", lockedBy: workerId },
+    {
+      $set: {
+        status: "succeeded",
+        finishedAt: now,
+        lockedBy: "",
+        leaseExpiresAt: null,
+      },
+    }
+  );
+  if (!result.modifiedCount) {
+    throw new Error("Worker no longer owns the job lease.");
+  }
+}
+
+async function failJob({ JobModel, job, workerId, error, now = new Date() }) {
+  const terminal = job.attemptCount >= job.maxAttempts;
+  const backoffMs = Math.min(60 * 60 * 1000, 60 * 1000 * 2 ** (job.attemptCount - 1));
+  const result = await JobModel.updateOne(
+    { _id: job._id, status: "running", lockedBy: workerId },
+    {
+      $set: {
+        status: terminal ? "failed" : "queued",
+        runAt: terminal ? job.runAt : new Date(now.getTime() + backoffMs),
+        finishedAt: terminal ? now : null,
+        lockedBy: "",
+        leaseExpiresAt: null,
+        lastError: String(error.message || error).slice(0, 1000),
+      },
+    }
+  );
+  if (!result.modifiedCount) {
+    throw new Error("Worker no longer owns the job lease.");
+  }
+  return terminal ? "failed" : "queued";
+}
+
+module.exports = {
+  DEFAULT_LEASE_MS,
+  MAX_ATTEMPTS,
+  claimNextJob,
+  completeJob,
+  configuredRunTimeUtc,
+  enqueueDueSourceJobs,
+  enqueueCandidateStoryJobs,
+  enqueueManualSourceJob,
+  ensureDefaultGdeltSource,
+  failJob,
+  renewJobLease,
+  scheduledAtUtc,
+};

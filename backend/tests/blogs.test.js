@@ -2,43 +2,41 @@ const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const createApp = require("../app");
 
-const blogs = new Map();
-let nextId = 1;
+const blogs = new Map([
+  [
+    "published-1",
+    { _id: "published-1", title: "Public story", body: "Visible", author: "writer" },
+  ],
+  [
+    "draft-1",
+    {
+      _id: "draft-1",
+      title: "Private draft",
+      body: "Not visible",
+      author: "writer",
+      status: "draft",
+    },
+  ],
+]);
 
 class FakeBlog {
-  constructor(fields) {
-    Object.assign(this, fields);
-    this._id = String(nextId++);
-  }
-
-  async save() {
-    blogs.set(this._id, this);
-  }
-
-  static find() {
+  static find(query) {
+    const publicPosts = Array.from(blogs.values()).filter(
+      (blog) => !blog.status || blog.status === "published"
+    );
     return {
-      sort: async () => Array.from(blogs.values()),
+      sort: async () => publicPosts,
     };
   }
 
-  static async findById(id) {
-    return blogs.get(id) || null;
-  }
-
-  static async findByIdAndUpdate(id, fields) {
-    const blog = blogs.get(id);
-    if (!blog) {
-      return null;
-    }
-
-    Object.assign(blog, fields);
-    return blog;
-  }
-
-  static async findByIdAndDelete(id) {
-    const blog = blogs.get(id);
-    blogs.delete(id);
-    return blog || null;
+  static async findOne(query) {
+    const requestedId = query.$or.find((condition) => condition._id)?._id;
+    const requestedSlug = query.$or.find((condition) => condition.slug)?.slug;
+    return (
+      Array.from(blogs.values()).find(
+        (blog) => blog._id === requestedId || blog.slug === requestedSlug
+      ) || null
+    );
   }
 }
 
@@ -56,45 +54,32 @@ after(async () => {
   });
 });
 
-test("blog API validates input and supports create, read, update, and delete", async () => {
-  blogs.clear();
-  nextId = 1;
-
-  const invalidResponse = await fetch(`${baseUrl}/blogs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "Missing fields" }),
-  });
-  assert.equal(invalidResponse.status, 400);
-
-  const createResponse = await fetch(`${baseUrl}/blogs`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "First post", body: "Hello", author: "mario" }),
-  });
-  assert.equal(createResponse.status, 201);
-  const createdBlog = await createResponse.json();
-  assert.equal(createdBlog.id, "1");
-
+test("legacy blog reads expose published stories but hide drafts", async () => {
   const listResponse = await fetch(`${baseUrl}/blogs`);
   assert.equal(listResponse.status, 200);
-  assert.deepEqual(await listResponse.json(), [createdBlog]);
+  assert.deepEqual(await listResponse.json(), [
+    {
+      id: "published-1",
+      title: "Public story",
+      body: "Visible",
+      author: "writer",
+    },
+  ]);
 
-  const updateResponse = await fetch(`${baseUrl}/blogs/${createdBlog.id}`, {
-    method: "PUT",
+  const publishedResponse = await fetch(`${baseUrl}/blogs/published-1`);
+  assert.equal(publishedResponse.status, 200);
+
+  const draftResponse = await fetch(`${baseUrl}/blogs/draft-1`);
+  assert.equal(draftResponse.status, 404);
+});
+
+test("legacy blog writes are disabled to prevent unauthenticated changes", async () => {
+  const response = await fetch(`${baseUrl}/blogs`, {
+    method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ title: "Updated post", body: "Updated", author: "yoshi" }),
+    body: JSON.stringify({ title: "No longer allowed", body: "Text", author: "writer" }),
   });
-  assert.equal(updateResponse.status, 200);
-  assert.equal((await updateResponse.json()).title, "Updated post");
-
-  const deleteResponse = await fetch(`${baseUrl}/blogs/${createdBlog.id}`, {
-    method: "DELETE",
-  });
-  assert.equal(deleteResponse.status, 204);
-
-  const missingResponse = await fetch(`${baseUrl}/blogs/${createdBlog.id}`);
-  assert.equal(missingResponse.status, 404);
+  assert.equal(response.status, 410);
 });
 
 test("runs request middleware before API routes", async () => {
