@@ -67,7 +67,8 @@ app.get("/", async (req, res) => {
       const parsedLink = new URL(article.link);
       if (["http:", "https:"].includes(parsedLink.protocol)) link = parsedLink.href;
     } catch {}
-    return `<article class="news-card">${image}<div class="news-card-content"><div class="news-card-meta"><span>${escapeHtml(article.source)}</span><time>${escapeHtml(article.publishedAt)}</time></div><h3><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)}</a></h3><p>${escapeHtml(article.description)}</p><a class="read-story" href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">Read at source</a></div></article>`;
+    const searchUrl = `https://news.google.com/search?q=${encodeURIComponent([article.title, article.source].filter(Boolean).join(" "))}`;
+    return `<article class="news-card">${image}<div class="news-card-content"><div class="news-card-meta"><span>${escapeHtml(article.source)}</span><time>${escapeHtml(article.publishedAt)}</time></div><h3><a href="${escapeHtml(link)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.title)}</a></h3><p>${escapeHtml(article.description)}</p><a class="read-story" href="${escapeHtml(searchUrl)}" target="_blank" rel="noopener noreferrer">Find this story</a></div></article>`;
   }).join("");
   const markup = `<main class="news-home"><header class="news-toolbar"><div><p class="eyebrow">YOUR DAILY GLOBAL BRIEFING</p><h1>News that moves the world.</h1><p>AI, international markets and the stories shaping today.</p></div></header><section class="home-latest-stories"><div class="section-heading"><div><p class="eyebrow">LATEST HEADLINES</p><h2>Latest news</h2></div></div><div class="news-grid">${cards || "<p>No latest headlines are available right now.</p>"}</div></section></main>`;
   const canonical = originFor(req);
