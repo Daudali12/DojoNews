@@ -27,13 +27,6 @@ function formatPublishedAt(value) {
   }).format(date);
 }
 
-function newsSearchUrl(article) {
-  const query = [article.title, article.source]
-    .filter(Boolean)
-    .join(" ");
-  return `https://news.google.com/search?q=${encodeURIComponent(query)}`;
-}
-
 function NewsCard({ article, imageCategory = "top", featured = false }) {
   const [failedImageUrl, setFailedImageUrl] = useState(null);
   const direction = article.language === "ur" ? "rtl" : "ltr";
@@ -73,11 +66,11 @@ function NewsCard({ article, imageCategory = "top", featured = false }) {
         {article.description && <p>{article.description}</p>}
         <a
           className="read-story"
-          href={newsSearchUrl(article)}
+          href={article.link}
           target="_blank"
           rel="noopener noreferrer"
         >
-          Find this story <span aria-hidden="true">&rarr;</span>
+          Read at source <span aria-hidden="true">&rarr;</span>
         </a>
       </div>
     </article>
