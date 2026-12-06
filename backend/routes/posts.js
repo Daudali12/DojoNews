@@ -314,7 +314,19 @@ function createPostsRouter({
     ) {
       return res.status(404).json({ error: "Post not found." });
     }
-    return res.json(serializePublicPost(await attachPublishedMetadata(post), await sourceLinksForPost(post)));
+    let metadataPost = post;
+    let sources = [];
+    try {
+      metadataPost = await attachPublishedMetadata(post);
+    } catch (error) {
+      console.error("Published post metadata lookup failed:", error.name);
+    }
+    try {
+      sources = await sourceLinksForPost(post);
+    } catch (error) {
+      console.error("Published post source lookup failed:", error.name);
+    }
+    return res.json(serializePublicPost(metadataPost, sources));
   });
 
   router.get(
