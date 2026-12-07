@@ -16,6 +16,7 @@ const {
   enqueueDueSourceJobs,
   ensureDefaultGdeltSource,
   enqueueCandidateStoryJobs,
+  expireJob,
   failJob,
   renewJobLease,
 } = require("./queue");
@@ -37,12 +38,13 @@ function createWorker({
   maxJobsPerTick = Math.min(8, Math.max(1, Number.parseInt(process.env.WORKER_CONCURRENCY, 10) || 1)),
 } = {}) {
   let timer;
+  let heartbeatTimer;
   let active = false;
   let stopped = false;
   const concurrency = Math.min(8, Math.max(1, Number.parseInt(maxJobsPerTick, 10) || 1));
 
-  async function processOneJob(now = new Date()) {
-    const job = await claimNextJob({ JobModel, workerId, now, leaseMs });
+  async function processOneJob(now = new Date(), allowedTypes) {
+    const job = await claimNextJob({ JobModel, workerId, now, leaseMs, allowedTypes });
     if (!job) {
       return false;
     }
@@ -56,9 +58,10 @@ function createWorker({
       }, Math.max(1000, Math.floor(leaseMs / 3)));
 
       if (job.type === "ingest-source") {
+        await JobModel.updateOne({ _id: job._id, lockedBy: workerId }, { $set: { stage: "fetch" } }).catch(() => {});
         const source = await SourceModel.findById(job.entityId);
         if (!source || !source.enabled) {
-          await completeJob({ JobModel, jobId: job._id, workerId });
+          await completeJob({ JobModel, jobId: job._id, workerId, stage: "fetch" });
           return true;
         }
         const ingestionOptions = { NewsItemModel, StoryModel };
@@ -69,14 +72,20 @@ function createWorker({
         source.lastFetchAt = new Date();
         source.lastFetchStatus = result.warnings.length ? "partial" : "success";
         source.lastFetchError = result.warnings.join(" | ").slice(0, 500);
+        source.consecutiveFetchFailures = result.warnings.length
+          ? (source.consecutiveFetchFailures || 0) + 1
+          : 0;
         await source.save();
         logger.info(
           `Ingested source ${source.name}: ${result.newItems} new, ${result.duplicates} duplicate, ${result.ambiguous} ambiguous, ${result.warnings.length} warning(s).`
         );
+        await completeJob({ JobModel, jobId: job._id, workerId, stage: "normalize" });
+        return true;
       } else if (job.type === "generate-post") {
+        await JobModel.updateOne({ _id: job._id, lockedBy: workerId }, { $set: { stage: "select" } }).catch(() => {});
         const story = await StoryModel.findById(job.entityId);
         if (!story || story.selectionStatus === "ambiguous") {
-          await completeJob({ JobModel, jobId: job._id, workerId });
+          await completeJob({ JobModel, jobId: job._id, workerId, stage: "select" });
           return true;
         }
         const result = await publishAutomatedStory({
@@ -90,14 +99,15 @@ function createWorker({
           now,
         });
         logger.info(`Automated post ${result.status}: ${result.postId}.`);
+        await completeJob({ JobModel, jobId: job._id, workerId, stage: "publish" });
+        return true;
       } else {
         throw new Error(`Unsupported job type: ${job.type}`);
       }
-      await completeJob({ JobModel, jobId: job._id, workerId });
-      return true;
     } catch (error) {
       logger.error(`Job ${job._id} failed: ${error.message}`);
       if (job.type === "ingest-source") {
+        error.stage = error.stage || "fetch";
         await SourceModel.updateOne(
           { _id: job.entityId },
           {
@@ -106,10 +116,13 @@ function createWorker({
               lastFetchStatus: "failed",
               lastFetchError: String(error.message || error).slice(0, 500),
             },
+            $inc: { consecutiveFetchFailures: 1 },
           }
         );
       }
-      const status = await failJob({ JobModel, job, workerId, error });
+      const status = error.expired
+        ? await expireJob({ JobModel, jobId: job._id, workerId, error })
+        : await failJob({ JobModel, job, workerId, error });
       logger.info(`Job ${job._id} is ${status}.`);
       return true;
     } finally {
@@ -127,12 +140,18 @@ function createWorker({
     try {
       await ensureDefaultGdeltSource(SourceModel);
       await enqueueDueSourceJobs({ SourceModel, JobModel, SettingsModel, now });
-      await enqueueCandidateStoryJobs({ JobModel, StoryModel, now });
+      await enqueueCandidateStoryJobs({ JobModel, StoryModel, SettingsModel, now });
+      const settings = await SettingsModel.findOneAndUpdate(
+        { _id: "global" },
+        { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
+        { upsert: true, new: true, setDefaultsOnInsert: true }
+      );
+      const allowedTypes = settings?.enabled ? undefined : ["ingest-source"];
       let processed = 0;
       while (processed < concurrency) {
         const batchSize = concurrency - processed;
         const outcomes = await Promise.all(
-          Array.from({ length: batchSize }, () => processOneJob(now))
+          Array.from({ length: batchSize }, () => processOneJob(now, allowedTypes))
         );
         const claimed = outcomes.filter(Boolean).length;
         processed += claimed;
@@ -148,6 +167,15 @@ function createWorker({
       return;
     }
     stopped = false;
+    const writeHeartbeat = () => {
+      SettingsModel.updateOne(
+        { _id: "global" },
+        { $set: { workerHeartbeatAt: new Date() } },
+        { upsert: true }
+      ).catch((error) => logger.error(`Worker heartbeat update failed: ${error.message}`));
+    };
+    writeHeartbeat();
+    heartbeatTimer = setInterval(writeHeartbeat, Math.max(5000, pollIntervalMs));
     timer = setInterval(() => {
       tick().catch((error) => logger.error(`Worker cycle failed: ${error.message}`));
     }, pollIntervalMs);
@@ -159,6 +187,10 @@ function createWorker({
     if (timer) {
       clearInterval(timer);
       timer = undefined;
+    }
+    if (heartbeatTimer) {
+      clearInterval(heartbeatTimer);
+      heartbeatTimer = undefined;
     }
   }
 

@@ -5,7 +5,14 @@ const AuthContext = createContext(null);
 
 async function readResponse(response) {
   const text = await response.text();
-  const result = text ? JSON.parse(text) : {};
+  let result = {};
+  if (text) {
+    try {
+      result = JSON.parse(text);
+    } catch {
+      result = {};
+    }
+  }
   if (!response.ok) {
     throw new Error(result.error || "The request could not be completed.");
   }

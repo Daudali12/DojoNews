@@ -31,6 +31,7 @@ const sourceFields = [
   "lastFetchAt",
   "lastFetchStatus",
   "lastFetchError",
+  "consecutiveFetchFailures",
 ];
 
 function serializeSource(source) {
@@ -226,14 +227,22 @@ function createAdminRouter({
   });
 
   router.get("/jobs", async (req, res) => {
-    const allowedStatuses = new Set(["queued", "running", "succeeded", "failed", "expired"]);
+    const allowedStatuses = new Set(["queued", "running", "succeeded", "failed", "quota-blocked", "expired"]);
+    const allowedTypes = new Set(["ingest-source", "generate-post"]);
     const status = typeof req.query.status === "string" ? req.query.status : "";
+    const type = typeof req.query.type === "string" ? req.query.type : "";
     if (status && !allowedStatuses.has(status)) {
       return res.status(400).json({ error: "Unsupported job status." });
     }
+    if (type && !allowedTypes.has(type)) {
+      return res.status(400).json({ error: "Unsupported job type." });
+    }
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 20));
-    const filter = status ? { status } : {};
+    const filter = {
+      ...(status ? { status } : {}),
+      ...(type ? { type } : {}),
+    };
     const [jobs, total] = await Promise.all([
       JobModel.find(filter)
         .sort({ createdAt: -1 })
@@ -241,16 +250,36 @@ function createAdminRouter({
         .limit(limit),
       JobModel.countDocuments(filter),
     ]);
+    const sourceIds = jobs.filter((job) => job.type === "ingest-source" && job.entityId).map((job) => job.entityId);
+    const storyIds = jobs.filter((job) => job.type === "generate-post" && job.entityId).map((job) => job.entityId);
+    const [sourcesList, storiesList] = await Promise.all([
+      sourceIds.length ? SourceModel.find({ _id: { $in: sourceIds } }) : [],
+      storyIds.length ? StoryModel.find({ _id: { $in: storyIds } }) : [],
+    ]);
+    const sourceNames = new Map(sourcesList.map((s) => [s._id.toString(), s.name]));
+    const storyTopics = new Map(storiesList.map((s) => [s._id.toString(), s.normalizedTopic]));
     return res.json({
-      jobs: jobs.map((job) => ({
-        id: job._id.toString(),
-        type: job.type,
-        status: job.status,
-        attemptCount: job.attemptCount,
-        runAt: job.runAt,
-        finishedAt: job.finishedAt,
-        lastError: job.lastError,
-      })),
+      jobs: jobs.map((job) => {
+        const entityId = job.entityId ? job.entityId.toString() : null;
+        const targetName = job.type === "ingest-source"
+          ? sourceNames.get(entityId) || ""
+          : storyTopics.get(entityId) || "";
+        return {
+          id: job._id.toString(),
+          type: job.type,
+          stage: job.stage || (job.type === "ingest-source" ? "fetch" : "publish"),
+          entityId,
+          targetName,
+          status: job.status,
+          attemptCount: job.attemptCount,
+          maxAttempts: job.maxAttempts,
+          totalAttemptCount: job.totalAttemptCount || job.attemptCount,
+          manualRetryCount: job.manualRetryCount || 0,
+          runAt: job.runAt,
+          finishedAt: job.finishedAt,
+          lastError: job.lastError,
+        };
+      }),
       page,
       pages: Math.ceil(total / limit),
       total,
@@ -259,14 +288,22 @@ function createAdminRouter({
 
   router.get("/metrics", async (req, res) => {
     const since = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const [freshItems, candidateStories, ambiguousStories, publishedAutomated, failedJobs, totalJobs] = await Promise.all([
+    const [freshItems, candidateStories, ambiguousStories, publishedAutomated, failedJobs, quotaBlockedJobs, providerThrottles, validationFailures, totalJobs, stalledJobs, repeatedSourceFailures, settings] = await Promise.all([
       NewsItemModel.countDocuments({ publishedAt: { $gte: since, $lte: new Date() } }),
       StoryModel.countDocuments({ selectionStatus: "candidate", freshnessAt: { $gte: since } }),
       StoryModel.countDocuments({ selectionStatus: "ambiguous", freshnessAt: { $gte: since } }),
       BlogModel.countDocuments({ origin: "automated", status: "published", publishedAt: { $gte: since } }),
-      JobModel.countDocuments({ status: "failed", updatedAt: { $gte: since } }),
+      JobModel.countDocuments({ status: { $in: ["failed", "quota-blocked"] }, updatedAt: { $gte: since } }),
+      JobModel.countDocuments({ status: "quota-blocked", updatedAt: { $gte: since } }),
+      AuditEventModel.countDocuments({ action: "automated.post.provider_retryable", "state.status": 429, createdAt: { $gte: since } }),
+      AuditEventModel.countDocuments({ action: "automated.post.validation_failed", createdAt: { $gte: since } }),
       JobModel.countDocuments({ createdAt: { $gte: since } }),
+      JobModel.countDocuments({ status: "running", leaseExpiresAt: { $lte: new Date() } }),
+      SourceModel.countDocuments({ enabled: true, consecutiveFetchFailures: { $gte: 3 } }),
+      SettingsModel.findOne({ _id: "global" }),
     ]);
+    const workerHeartbeatAt = settings?.workerHeartbeatAt || null;
+    const workerHeartbeatStale = !workerHeartbeatAt || Date.now() - new Date(workerHeartbeatAt).getTime() > 60_000;
     return res.json({
       windowHours: 24,
       freshItems,
@@ -274,7 +311,14 @@ function createAdminRouter({
       ambiguousStories,
       publishedAutomated,
       failedJobs,
+      quotaBlockedJobs,
+      providerThrottles,
+      validationFailures,
       totalJobs,
+      stalledJobs,
+      repeatedSourceFailures,
+      workerHeartbeatAt,
+      workerHeartbeatStale,
       measuredAt: new Date(),
     });
   });
@@ -283,28 +327,37 @@ function createAdminRouter({
     if (!mongoose.isValidObjectId(req.params.id)) {
       return res.status(400).json({ error: "Job ID is invalid." });
     }
-    const job = await JobModel.findById(req.params.id);
-    if (!job) {
+    const previous = await JobModel.findById(req.params.id);
+    if (!previous) {
       return res.status(404).json({ error: "Job not found." });
     }
-    if (!["failed", "expired"].includes(job.status)) {
-      return res.status(409).json({ error: "Only failed or expired jobs can be retried." });
+    if (!["failed", "quota-blocked"].includes(previous.status)) {
+      return res.status(409).json({ error: "Only terminal failures and quota-blocked jobs can be retried. Expired stories cannot be republished automatically." });
     }
-    job.status = "queued";
-    job.attemptCount = 0;
-    job.runAt = new Date();
-    job.leaseExpiresAt = null;
-    job.lockedBy = "";
-    job.finishedAt = null;
-    job.lastError = "";
-    await job.save();
-    return res.status(202).json({ jobId: job._id, status: job.status });
+    const job = await JobModel.findOneAndUpdate(
+      { _id: req.params.id, status: { $in: ["failed", "quota-blocked"] } },
+      {
+        $set: {
+          status: "queued", attemptCount: 0, runAt: new Date(), leaseExpiresAt: null,
+          lockedBy: "", finishedAt: null, lastError: "",
+        },
+        $inc: { manualRetryCount: 1 },
+      },
+      { new: true }
+    );
+    if (!job) return res.status(409).json({ error: "This job was already retried or changed state." });
+    await AuditEventModel.create({
+      actor: req.user._id.toString(), action: "job.manual_retry",
+      targetType: "job", targetId: job._id.toString(),
+      state: { previousStatus: previous.status, status: job.status, previousAttempts: previous.attemptCount },
+    });
+    return res.status(202).json({ jobId: job._id, status: job.status, manualRetryCount: job.manualRetryCount });
   });
 
   router.get("/automation", async (req, res) => {
     const settings = await SettingsModel.findOneAndUpdate(
       { _id: "global" },
-      { $setOnInsert: { enabled: true, dailyRunTimeUtc: "09:00" } },
+      { $setOnInsert: { enabled: false, dailyRunTimeUtc: "09:00" } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     return res.json({
@@ -472,6 +525,14 @@ function createAdminRouter({
         updates.tags = req.body.tags.map((tag) => String(tag).trim()).filter(Boolean).slice(0, 10);
       }
       Object.assign(content, updates);
+      if (current.status === "published") {
+        Object.assign(current, updates);
+        if (current.publishedContent) {
+          Object.assign(current.publishedContent, updates);
+        }
+      } else {
+        Object.assign(current, updates);
+      }
       current.revisionCounter = (current.revisionCounter || 0) + 1;
       const priorRevisionId = current.draftRevisionId || current.publishedRevisionId;
       const priorRevision = priorRevisionId
@@ -566,9 +627,18 @@ function createAdminRouter({
       if (!post) return { httpStatus: 404, error: "Post not found." };
       const previousStatus = post.status;
       if (req.params.action === "publish") {
+        if (post.status === "archived") {
+          return { httpStatus: 409, error: "Restore archived posts as drafts before publishing." };
+        }
+        if (post.status === "published" && !post.draftRevisionId) {
+          return { id: post._id.toString(), status: post.status, unchanged: true };
+        }
         const draft = post.draftRevisionId
           ? await queryInSession(RevisionModel.findById(post.draftRevisionId), session)
           : null;
+        if (draft && (String(draft.postId) !== post._id.toString() || draft.status !== "draft")) {
+          return { httpStatus: 409, error: "The current draft revision is no longer publishable. Reload the post and try again." };
+        }
         const content = draft || post.publishedContent || post;
         if (!content.title?.trim() || !content.body?.trim()) {
           return { httpStatus: 400, error: "Add a title and body before publishing." };
@@ -591,6 +661,20 @@ function createAdminRouter({
         }
         post.status = "published";
         post.publishedAt = post.publishedAt || new Date();
+        if (!post.slug) {
+          const base = String(post.title || "post")
+            .normalize("NFKD")
+            .replace(/[\u0300-\u036f]/g, "")
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, "-")
+            .replace(/^-|-$/g, "")
+            .slice(0, 60);
+          const suffix = post._id.toString().replace(/[^a-z0-9]/gi, "").slice(-8).toLowerCase();
+          post.slug = `${base || "post"}-${suffix}`;
+        }
+        if (post.origin === "automated" && post.validationResult && post.validationResult !== "passed") {
+          post.validationResult = "Approved and published by admin";
+        }
         post.publishedContent = post.publishedContent || {
           title: post.title, excerpt: post.excerpt, body: post.body,
           category: post.category, tags: post.tags, cover: post.cover,
@@ -666,17 +750,33 @@ function createAdminRouter({
   });
 
   router.get("/audit", async (req, res) => {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
     const limit = Math.min(100, Math.max(1, Number.parseInt(req.query.limit, 10) || 50));
-    const events = await AuditEventModel.find({}).sort({ createdAt: -1 }).limit(limit);
-    return res.json(events.map((event) => ({
-      id: event._id.toString(),
-      actor: event.actor,
-      action: event.action,
-      targetType: event.targetType,
-      targetId: event.targetId,
-      state: event.state,
-      createdAt: event.createdAt,
-    })));
+    const [events, total] = await Promise.all([
+      AuditEventModel.find({}).sort({ createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+      AuditEventModel.countDocuments({}),
+    ]);
+    const actorIds = Array.from(new Set(
+      events.map((event) => event.actor).filter((actor) => actor && actor !== "system")
+    ));
+    const actors = actorIds.length && typeof UserModel.find === "function"
+      ? await UserModel.find({ _id: { $in: actorIds } })
+      : [];
+    const actorEmails = new Map(actors.map((u) => [u._id.toString(), u.email]));
+    return res.json({
+      events: events.map((event) => ({
+        id: event._id.toString(),
+        actor: event.actor === "system" ? "system" : actorEmails.get(event.actor) || event.actor,
+        action: event.action,
+        targetType: event.targetType,
+        targetId: event.targetId,
+        state: event.state,
+        createdAt: event.createdAt,
+      })),
+      page,
+      pages: Math.ceil(total / limit),
+      total,
+    });
   });
 
   return router;

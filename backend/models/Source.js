@@ -65,6 +65,11 @@ const sourceSchema = new mongoose.Schema(
       maxlength: 500,
       default: "",
     },
+    consecutiveFetchFailures: {
+      type: Number,
+      min: 0,
+      default: 0,
+    },
   },
   { timestamps: true, versionKey: false }
 );

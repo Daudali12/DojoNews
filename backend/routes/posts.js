@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const Blog = require("../models/Blog");
 const PostRevision = require("../models/PostRevision");
 const NewsItem = require("../models/NewsItem");
+const Story = require("../models/Story");
 const { requireAuth, requireCsrf } = require("../auth");
 const { withMongoTransaction, queryInSession } = require("../db/transaction");
 
@@ -66,7 +67,7 @@ function serializePublicPost(post, sources = []) {
 }
 
 function serializeWriterPost(post, revision) {
-  const content = revision || post;
+  const content = revision || post.publishedContent || post;
   return {
     id: post._id.toString(),
     slug: post.slug || slugify(post.title || "", post._id.toString()),
@@ -154,6 +155,7 @@ function createPostsRouter({
   BlogModel = Blog,
   RevisionModel = PostRevision,
   NewsItemModel = NewsItem,
+  StoryModel = Story,
 } = {}) {
   const router = express.Router();
 
@@ -206,6 +208,49 @@ function createPostsRouter({
     return res.json(categories.filter(Boolean).sort());
   });
 
+  router.get("/news", async (req, res) => {
+    const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(50, Math.max(1, Number.parseInt(req.query.limit, 10) || 12));
+    const category = typeof req.query.category === "string" ? req.query.category.trim() : "";
+    const allowedCategories = new Set(["politics", "ai", "cybersecurity", "markets"]);
+    if (category && !allowedCategories.has(category)) {
+      return res.status(400).json({ error: "Choose a supported news category." });
+    }
+
+    const now = new Date();
+    const query = {
+      publishedAt: { $gte: new Date(now.getTime() - 24 * 60 * 60 * 1000), $lte: now },
+      ...(category ? { category } : {}),
+    };
+    const [items, total] = await Promise.all([
+      NewsItemModel.find(query).sort({ publishedAt: -1, _id: 1 })
+        .skip((page - 1) * limit).limit(limit),
+      NewsItemModel.countDocuments(query),
+    ]);
+    const storyIds = items.map((item) => item.storyId).filter(Boolean);
+    const stories = storyIds.length
+      ? await StoryModel.find({ _id: { $in: storyIds } }).select("selectionStatus")
+      : [];
+    const storyStatus = new Map(stories.map((story) => [story._id.toString(), story.selectionStatus]));
+    return res.json({
+      articles: items.map((item) => ({
+        id: item._id.toString(),
+        title: item.headline,
+        description: item.excerpt,
+        imageUrl: null,
+        source: item.publisher,
+        publishedAt: item.publishedAt,
+        category: item.category,
+        link: item.sourceUrl,
+        selectionStatus: item.storyId ? storyStatus.get(item.storyId.toString()) || "candidate" : "candidate",
+      })),
+      page,
+      limit,
+      total,
+      pages: Math.ceil(total / limit),
+    });
+  });
+
   async function sourceLinksForPost(post) {
     if (!post.publishedRevisionId) {
       return [];
@@ -252,7 +297,6 @@ function createPostsRouter({
         $or: [
           { title: expression },
           { excerpt: expression },
-          { body: expression },
           { tags: expression },
         ],
       });
@@ -305,9 +349,27 @@ function createPostsRouter({
   });
 
   router.get("/posts/:slug", async (req, res) => {
-    const post = await BlogModel.findOne({
+    let post = await BlogModel.findOne({
       $or: [{ slug: req.params.slug }, { _id: req.params.slug }],
     });
+
+    // Older posts may not have a persisted slug. The list serializer still
+    // gives those posts a stable slug derived from their title and ID, so
+    // resolve that same value here when a direct slug lookup misses.
+    if (!post && /-[a-f\d]{8}$/i.test(req.params.slug)) {
+      const idSuffix = req.params.slug.slice(-8);
+      const legacyPosts = await BlogModel.find({
+        ...publicStatusFilter,
+        slug: { $in: [null, ""] },
+        _id: { $regex: `${idSuffix}$`, $options: "i" },
+      }).limit(10);
+      post = legacyPosts.find(
+        (candidate) =>
+          slugify(contentFromPost(candidate).title, candidate._id.toString()) ===
+          req.params.slug
+      ) || null;
+    }
+
     if (
       !post ||
       (post.status && post.status !== "published")
@@ -414,6 +476,11 @@ function createPostsRouter({
       if (!post) {
         return res.status(404).json({ error: "Post not found." });
       }
+      if (post.status === "archived") {
+        return res.status(409).json({
+          error: "Archived posts must be restored by an admin before editing.",
+        });
+      }
 
       const currentRevision = post.draftRevisionId
         ? await RevisionModel.findById(post.draftRevisionId)
@@ -452,10 +519,19 @@ function createPostsRouter({
         });
         const post = await queryInSession(postQuery, session);
         if (!post) return { error: "Post not found.", status: 404 };
+        if (post.status === "archived") {
+          return { error: "Archived posts must be restored by an admin before publishing.", status: 409 };
+        }
+        if (post.status === "published" && !post.draftRevisionId) {
+          return { post, unchanged: true };
+        }
 
         const draft = post.draftRevisionId
           ? await queryInSession(RevisionModel.findById(post.draftRevisionId), session)
           : null;
+        if (draft && (String(draft.postId) !== post._id.toString() || draft.status !== "draft")) {
+          return { error: "The current draft revision is no longer publishable. Reload the story and try again.", status: 409 };
+        }
         const content = normalizeContent(draft || post.publishedContent || post);
         if (!content || !content.title || !content.body.trim()) {
           return { error: "Add a title and body before publishing.", status: 400 };
@@ -502,6 +578,11 @@ function createPostsRouter({
       });
       if (!post) {
         return res.status(404).json({ error: "Post not found." });
+      }
+      if (post.status === "archived") {
+        return res.status(409).json({
+          error: "Archived posts can only be restored to draft by an admin.",
+        });
       }
 
       if (post.status === "published") {

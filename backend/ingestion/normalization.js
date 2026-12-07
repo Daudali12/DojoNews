@@ -9,7 +9,7 @@ const TRACKING_PARAMETERS = new Set([
 const CATEGORY_TERMS = {
   politics: /\b(election|government|parliament|president|minister|policy|politic|vote|court|senate)\b/i,
   ai: /\b(ai|artificial intelligence|machine learning|robot|llm|semiconductor|chip)\b/i,
-  cybersecurity: /\b(cyber|ransomware|malware|security breach|vulnerability|hacker|data leak)\b/i,
+  cybersecurity: /\b(cyber|ransomware|malware|security|vulnerability|hacker|data leak)\b/i,
   markets: /\b(stock|market|shares|economy|inflation|interest rate|trade|finance|bank|business)\b/i,
 };
 
@@ -82,10 +82,19 @@ function hasReliableTimestamp(value) {
 }
 
 function classifyCategory(text, allowedCategories = Object.keys(CATEGORY_TERMS)) {
-  const matches = allowedCategories.filter((category) =>
-    CATEGORY_TERMS[category]?.test(text)
-  );
-  return matches.length === 1 ? matches[0] : null;
+  const scored = allowedCategories
+    .map((category) => {
+      const pattern = CATEGORY_TERMS[category];
+      if (!pattern) return { category, count: 0 };
+      const globalPattern = new RegExp(pattern.source, `${pattern.flags.replace(/g/g, "")}g`);
+      const matches = String(text || "").match(globalPattern);
+      return { category, count: matches ? matches.length : 0 };
+    })
+    .filter((entry) => entry.count > 0)
+    .sort((left, right) => right.count - left.count);
+  if (!scored.length) return null;
+  if (scored.length > 1 && scored[0].count === scored[1].count) return null;
+  return scored[0].category;
 }
 
 function stripHtml(value) {

@@ -206,9 +206,12 @@ class FakeJobModel {
 
   static async findOneAndUpdate(filter, update) {
     const now = update.$set.startedAt;
+    const allowedTypes = filter.type?.$in;
     const job = Array.from(this.records.values()).find(
       (candidate) =>
-        candidate.status === "queued" && candidate.runAt <= now
+        (!allowedTypes || allowedTypes.includes(candidate.type)) &&
+        candidate.status === "queued" &&
+        candidate.runAt <= now
     );
     if (!job) {
       return null;
@@ -554,6 +557,59 @@ test("daily source jobs enqueue once and leases make retries durable", async () 
   );
 });
 
+test("fresh automation settings stay paused until the release gate is enabled", async () => {
+  await FakeJobModel.reset();
+  let sourcePolls = 0;
+  let settings;
+  const SettingsModel = {
+    findOneAndUpdate: async (_filter, update) => {
+      settings ||= { ...update.$setOnInsert };
+      return settings;
+    },
+  };
+  const enqueued = await enqueueDueSourceJobs({
+    SourceModel: { find: async () => { sourcePolls += 1; return []; } },
+    JobModel: FakeJobModel,
+    SettingsModel,
+    now: new Date("2026-12-03T09:00:00.000Z"),
+  });
+
+  assert.equal(settings.enabled, false);
+  assert.equal(enqueued, 0);
+  assert.equal(sourcePolls, 0);
+});
+
+test("permanent automation validation failures become visible terminal jobs immediately", async () => {
+  const job = {
+    _id: "invalid-draft-job",
+    status: "running",
+    lockedBy: "test-worker",
+    attemptCount: 1,
+    maxAttempts: 5,
+    runAt: new Date("2026-12-03T09:00:00.000Z"),
+  };
+  const error = new Error("Draft validation failed: unsupported claim.");
+  error.permanent = true;
+
+  const status = await failJob({
+    JobModel: {
+      updateOne: async (_filter, update) => {
+        Object.assign(job, update.$set);
+        return { modifiedCount: 1 };
+      },
+    },
+    job,
+    workerId: "test-worker",
+    error,
+    now: new Date("2026-12-03T09:01:00.000Z"),
+  });
+
+  assert.equal(status, "failed");
+  assert.equal(job.status, "failed");
+  assert.match(job.lastError, /unsupported claim/);
+  assert.ok(job.finishedAt);
+});
+
 test("worker processes a claimed RSS job and records its outcome", async () => {
   await FakeJobModel.reset();
   FakeNewsItemModel.reset();
@@ -616,4 +672,59 @@ test("worker processes a claimed RSS job and records its outcome", async () => {
   assert.equal(source.lastFetchStatus, "success", logMessages.join("\n"));
   assert.equal(FakeNewsItemModel.records.size, 1);
   assert.equal(FakeStoryModel.records.size, 1);
+});
+
+
+
+test("paused automation skips enqueueing and claiming generate-post jobs", async () => {
+  await FakeJobModel.reset();
+  const now = new Date("2026-12-03T12:00:00.000Z");
+  const { enqueueCandidateStoryJobs } = require("../jobs/queue");
+  const SettingsModel = {
+    findOneAndUpdate: async () => ({ enabled: false, dailyRunTimeUtc: "09:00" }),
+  };
+  const StoryModel = {
+    find: () => ({
+      sort: async () => [{ _id: "story-1", freshnessAt: now, selectionStatus: "candidate" }],
+    }),
+  };
+
+  const enqueued = await enqueueCandidateStoryJobs({
+    JobModel: FakeJobModel,
+    StoryModel,
+    SettingsModel,
+    now,
+  });
+  assert.equal(enqueued, 0);
+
+  FakeJobModel.records.set("generate:story-1", {
+    _id: "gen-job-1",
+    type: "generate-post",
+    entityId: "story-1",
+    idempotencyKey: "generate:story-1",
+    status: "queued",
+    runAt: new Date(now.getTime() - 1000),
+    attemptCount: 0,
+    maxAttempts: 5,
+  });
+
+  const worker = createWorker({
+    JobModel: FakeJobModel,
+    NewsItemModel: FakeNewsItemModel,
+    SourceModel: { find: async () => [], findOneAndUpdate: async () => ({}) },
+    StoryModel: FakeStoryModel,
+    SettingsModel,
+    workerId: "paused-worker",
+  });
+  await worker.tick(now);
+  assert.equal(FakeJobModel.records.get("generate:story-1").status, "queued");
+  assert.equal(FakeJobModel.records.get("generate:story-1").attemptCount, 0);
+});
+
+test("classifyCategory resolves dominant category on multi-topic items", () => {
+  const { classifyCategory } = require("../ingestion/normalization");
+  assert.equal(
+    classifyCategory("Artificial intelligence machine learning LLM chip stock market", ["ai", "markets"]),
+    "ai"
+  );
 });

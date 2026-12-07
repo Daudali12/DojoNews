@@ -9,21 +9,28 @@
       <link>https://fixture.example/politics/election-reform</link>
       <guid>fixture-politics-1</guid>
       <pubDate>FIXTURE_PUBDATE</pubDate>
-      <description>Lawmakers approved a new election reform bill after a final vote.</description>
+      <description>Lawmakers approved a new election reform bill after a final vote. The measure changes campaign rules and will take effect next year. Parliament's committee will publish implementation guidance for regional offices next month.</description>
     </item>
     <item>
       <title>Technology service expands artificial intelligence safeguards</title>
       <link>https://fixture.example/ai/safeguards</link>
       <guid>fixture-ai-1</guid>
       <pubDate>FIXTURE_PUBDATE</pubDate>
-      <description>The organization added model oversight and automated safeguards.</description>
+      <description>The organization added model oversight and automated safeguards. Engineers will review output before release and publish evaluation results monthly. The system uses machine learning tools across its customer service products.</description>
     </item>
     <item>
       <title>Markets react to inflation report</title>
       <link>https://fixture.example/markets/inflation</link>
       <guid>fixture-markets-1</guid>
       <pubDate>FIXTURE_PUBDATE</pubDate>
-      <description>Investors reviewed the latest inflation and interest-rate report.</description>
+      <description>Investors reviewed the latest inflation and interest-rate report. Consumer price growth slowed last month while officials said benchmark rates would remain unchanged through June. Trading volume rose across major exchanges.</description>
+    </item>
+    <item>
+      <title>Security vendor releases patch for account flaw</title>
+      <link>https://fixture.example/cybersecurity/account-flaw</link>
+      <guid>fixture-cybersecurity-1</guid>
+      <pubDate>FIXTURE_PUBDATE</pubDate>
+      <description>DojoNews Synthetic Feed reported a software flaw exposed customer accounts on affected deployments. The vendor released a patch for affected versions and advised administrators to update installations. The notice describes affected products and remediation steps.</description>
     </item>
   </channel>
 </rss>

@@ -1,0 +1,144 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1440" height="1180" viewBox="0 0 1440 1180" role="img" aria-labelledby="title desc">
+  <title id="title">Dojo News — editorial homepage concept</title>
+  <desc id="desc">A polished, original news and stories homepage with a rich lead feature, editor's briefing, and a latest stories grid.</desc>
+  <defs>
+    <linearGradient id="night" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#142f3e"/><stop offset=".5" stop-color="#325d62"/><stop offset="1" stop-color="#e28158"/></linearGradient>
+    <linearGradient id="sunset" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#f2c58c"/><stop offset=".52" stop-color="#d98969"/><stop offset="1" stop-color="#425c62"/></linearGradient>
+    <linearGradient id="panelFade" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#102638" stop-opacity="0"/><stop offset="1" stop-color="#102638" stop-opacity=".92"/></linearGradient>
+    <linearGradient id="greenCity" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#d6dfcf"/><stop offset="1" stop-color="#67857b"/></linearGradient>
+    <linearGradient id="warmDesk" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#ecd7b5"/><stop offset="1" stop-color="#bb7858"/></linearGradient>
+    <linearGradient id="blueTech" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#193b53"/><stop offset="1" stop-color="#58828a"/></linearGradient>
+    <filter id="cardShadow" x="-20%" y="-20%" width="140%" height="150%"><feDropShadow dx="0" dy="10" stdDeviation="18" flood-color="#192f3b" flood-opacity=".09"/></filter>
+    <clipPath id="leadClip"><rect x="76" y="322" width="808" height="440" rx="7"/></clipPath>
+    <clipPath id="thumb1"><rect x="76" y="887" width="396" height="132" rx="5"/></clipPath>
+    <clipPath id="thumb2"><rect x="522" y="887" width="396" height="132" rx="5"/></clipPath>
+    <clipPath id="thumb3"><rect x="968" y="887" width="396" height="132" rx="5"/></clipPath>
+  </defs>
+  <rect width="1440" height="1180" fill="#f5f3ed"/>
+
+  <!-- top edition ribbon -->
+  <rect width="1440" height="34" fill="#112b3c"/>
+  <circle cx="79" cy="17" r="3" fill="#ed7956"/>
+  <text x="91" y="21" fill="#f2eee5" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.45">INDEPENDENT JOURNALISM · GLOBAL PERSPECTIVES</text>
+  <text x="1181" y="21" fill="#d6ddd9" font-family="Arial,sans-serif" font-size="10" letter-spacing="1.1">FRIDAY, DECEMBER 6, 2026</text>
+
+  <!-- masthead -->
+  <text x="76" y="96" fill="#132f42" font-family="Arial,sans-serif" font-size="30" font-weight="800" letter-spacing="5.8">DOJO</text>
+  <text x="180" y="96" fill="#e87553" font-family="Arial,sans-serif" font-size="30" font-weight="800" letter-spacing="5.8">NEWS</text>
+  <text x="76" y="119" fill="#77847f" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="2.4">A CLEARER VIEW OF WHAT MATTERS</text>
+  <line x1="382" y1="66" x2="382" y2="112" stroke="#dedbd3"/>
+  <text x="408" y="92" fill="#566a70" font-family="Georgia,serif" font-size="15" font-style="italic">The world, in context.</text>
+  <rect x="1058" y="65" width="204" height="42" rx="21" fill="#eceae3"/>
+  <circle cx="1082" cy="86" r="7" fill="none" stroke="#63777a" stroke-width="1.5"/>
+  <line x1="1087" y1="91" x2="1092" y2="96" stroke="#63777a" stroke-width="1.5"/>
+  <text x="1104" y="90" fill="#788581" font-family="Arial,sans-serif" font-size="11">Search the journal</text>
+  <rect x="1280" y="65" width="84" height="42" rx="21" fill="#17384b"/>
+  <text x="1300" y="90" fill="#fffdf8" font-family="Arial,sans-serif" font-size="11" font-weight="700">Sign in</text>
+  <line x1="76" y1="144" x2="1364" y2="144" stroke="#dedbd3"/>
+
+  <!-- navigation -->
+  <text x="76" y="180" fill="#e87553" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.3">EXPLORE</text>
+  <text x="191" y="180" fill="#18364a" font-family="Arial,sans-serif" font-size="12" font-weight="700">Latest</text>
+  <text x="275" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">World</text>
+  <text x="353" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Technology</text>
+  <text x="470" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Business</text>
+  <text x="567" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Pakistan</text>
+  <text x="661" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Ideas</text>
+  <text x="731" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Culture</text>
+  <text x="815" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="12">Dojo Journal</text>
+  <text x="1265" y="180" fill="#596c71" font-family="Arial,sans-serif" font-size="11">☰  Sections</text>
+  <line x1="76" y1="201" x2="1364" y2="201" stroke="#dedbd3"/>
+
+  <!-- edition title -->
+  <text x="76" y="248" fill="#e87553" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="2">THE FRIDAY EDITION</text>
+  <text x="76" y="285" fill="#17364a" font-family="Georgia,serif" font-size="28" font-weight="700" letter-spacing="-.6">A considered look at a changing world.</text>
+  <text x="1090" y="277" fill="#788581" font-family="Arial,sans-serif" font-size="11">Fresh perspectives, every day</text>
+
+  <!-- lead story art -->
+  <g clip-path="url(#leadClip)">
+    <rect x="76" y="322" width="808" height="440" fill="url(#night)"/>
+    <circle cx="685" cy="425" r="76" fill="#f3c18c" opacity=".94"/>
+    <path d="M76 540 Q202 483 324 525 T558 504 T884 518 V790 H76Z" fill="#536e6d"/>
+    <path d="M76 590 Q195 530 322 566 T565 550 T884 571 V790 H76Z" fill="#2b4a55"/>
+    <path d="M76 644 Q221 601 341 626 T588 615 T884 629 V790 H76Z" fill="#173748"/>
+    <path d="M127 690 V564 L163 542 L199 564 V690Z" fill="#173849"/><path d="M218 690 V520 L251 491 L285 520 V690Z" fill="#274958"/>
+    <path d="M308 690 V580 L346 551 L382 580 V690Z" fill="#1c3b4b"/><path d="M399 690 V500 L438 468 L478 500 V690Z" fill="#345a60"/>
+    <path d="M503 690 V550 L537 523 L573 550 V690Z" fill="#1a3848"/><path d="M601 690 V517 L641 486 L680 517 V690Z" fill="#284b57"/>
+    <path d="M704 690 V576 L743 542 L780 576 V690Z" fill="#183747"/><path d="M790 690 V548 L826 519 L861 548 V690Z" fill="#304f58"/>
+    <g fill="#f4c88d" opacity=".78">
+      <rect x="139" y="578" width="7" height="13"/><rect x="177" y="578" width="7" height="13"/><rect x="231" y="536" width="7" height="13"/><rect x="267" y="536" width="7" height="13"/><rect x="324" y="593" width="7" height="12"/><rect x="362" y="593" width="7" height="12"/><rect x="415" y="516" width="7" height="12"/><rect x="454" y="516" width="7" height="12"/><rect x="518" y="566" width="7" height="12"/><rect x="553" y="566" width="7" height="12"/><rect x="617" y="532" width="7" height="12"/><rect x="655" y="532" width="7" height="12"/><rect x="719" y="592" width="7" height="12"/><rect x="755" y="592" width="7" height="12"/><rect x="804" y="566" width="7" height="12"/><rect x="840" y="566" width="7" height="12"/>
+    </g>
+    <path d="M76 322 H884 V762 H76Z" fill="url(#panelFade)"/>
+    <path d="M105 703 Q279 676 411 701 T702 693 T864 700" fill="none" stroke="#e6b47d" stroke-width="1.4" opacity=".55"/>
+    <rect x="109" y="681" width="134" height="27" rx="13.5" fill="#f4eee3"/>
+    <text x="126" y="699" fill="#284655" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.1">WORLD  ·  8 MIN</text>
+    <text x="108" y="741" fill="#fffdf8" font-family="Georgia,serif" font-size="31" font-weight="700">The cities writing tomorrow’s story</text>
+  </g>
+
+  <!-- right briefing rail -->
+  <rect x="914" y="322" width="450" height="440" rx="7" fill="#fffefa" filter="url(#cardShadow)"/>
+  <text x="947" y="365" fill="#e87553" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.8">THE EDITOR’S BRIEFING</text>
+  <text x="947" y="395" fill="#17364a" font-family="Georgia,serif" font-size="22" font-weight="700">A few things to know</text>
+  <line x1="947" y1="416" x2="1331" y2="416" stroke="#e5e1d8"/>
+  <circle cx="958" cy="451" r="12" fill="#f6e7da"/><text x="955" y="455" fill="#c76749" font-family="Arial,sans-serif" font-size="9" font-weight="700">01</text>
+  <text x="986" y="448" fill="#17364a" font-family="Georgia,serif" font-size="15" font-weight="700">The next chapter of clean energy</text>
+  <text x="986" y="469" fill="#788581" font-family="Arial,sans-serif" font-size="10">What new investment means for the region</text>
+  <line x1="947" y1="490" x2="1331" y2="490" stroke="#e5e1d8"/>
+  <circle cx="958" cy="525" r="12" fill="#e2ebe6"/><text x="955" y="529" fill="#4d756d" font-family="Arial,sans-serif" font-size="9" font-weight="700">02</text>
+  <text x="986" y="522" fill="#17364a" font-family="Georgia,serif" font-size="15" font-weight="700">AI’s new frontier is on the edge</text>
+  <text x="986" y="543" fill="#788581" font-family="Arial,sans-serif" font-size="10">Smaller models, bigger possibilities</text>
+  <line x1="947" y1="564" x2="1331" y2="564" stroke="#e5e1d8"/>
+  <circle cx="958" cy="599" r="12" fill="#e4eaf0"/><text x="955" y="603" fill="#45647c" font-family="Arial,sans-serif" font-size="9" font-weight="700">03</text>
+  <text x="986" y="596" fill="#17364a" font-family="Georgia,serif" font-size="15" font-weight="700">A new lens on the global economy</text>
+  <text x="986" y="617" fill="#788581" font-family="Arial,sans-serif" font-size="10">The shifts behind this week’s numbers</text>
+  <rect x="947" y="650" width="384" height="76" rx="5" fill="#f3f1e9"/>
+  <text x="966" y="675" fill="#e87553" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.2">THE DOJO JOURNAL</text>
+  <text x="966" y="700" fill="#284655" font-family="Georgia,serif" font-size="14" font-style="italic">Ideas and stories from our writers</text>
+  <text x="1295" y="700" fill="#e87553" font-family="Arial,sans-serif" font-size="15">→</text>
+
+  <!-- lower stories section -->
+  <line x1="76" y1="805" x2="1364" y2="805" stroke="#dcd9d1"/>
+  <text x="76" y="845" fill="#e87553" font-family="Arial,sans-serif" font-size="10" font-weight="700" letter-spacing="1.8">FRESH PERSPECTIVES</text>
+  <text x="76" y="880" fill="#17364a" font-family="Georgia,serif" font-size="27" font-weight="700">Stories worth your time</text>
+  <text x="1229" y="868" fill="#345565" font-family="Arial,sans-serif" font-size="11" font-weight="700">ALL STORIES  →</text>
+
+  <!-- article art 1: technology -->
+  <g clip-path="url(#thumb1)">
+    <rect x="76" y="907" width="396" height="132" fill="url(#blueTech)"/>
+    <circle cx="385" cy="929" r="37" fill="#96b1a9" opacity=".48"/>
+    <path d="M77 1001 L130 957 L184 981 L230 934 L288 984 L338 950 L402 992 L472 947 V1040 H77Z" fill="#17394c"/>
+    <path d="M77 1017 L158 981 L215 1006 L287 966 L351 1007 L407 977 L472 1012" fill="none" stroke="#e5ae7d" stroke-width="2" opacity=".75"/>
+    <circle cx="230" cy="934" r="4" fill="#f6cc95"/><circle cx="158" cy="981" r="3" fill="#f6cc95"/><circle cx="351" cy="1007" r="3" fill="#f6cc95"/>
+  </g>
+  <text x="76" y="1064" fill="#e87553" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">TECHNOLOGY</text>
+  <text x="76" y="1092" fill="#17364a" font-family="Georgia,serif" font-size="17" font-weight="700">The quiet revolution changing how we work</text>
+  <text x="76" y="1115" fill="#788581" font-family="Arial,sans-serif" font-size="10">Sana Rahman  ·  6 min read</text>
+
+  <!-- article art 2: ideas -->
+  <g clip-path="url(#thumb2)">
+    <rect x="522" y="907" width="396" height="132" fill="url(#warmDesk)"/>
+    <circle cx="633" cy="929" r="29" fill="#f5d8a8" opacity=".88"/>
+    <path d="M522 1002 Q584 967 642 991 T757 985 T918 986 V1040 H522Z" fill="#6d7565"/>
+    <path d="M572 1039 Q621 988 659 975 Q695 992 728 1039Z" fill="#253f49"/>
+    <path d="M731 1039 Q773 991 807 981 Q850 1001 876 1039Z" fill="#405b59"/>
+    <path d="M522 1017 Q610 1004 695 1019 T851 1011 T918 1017" fill="none" stroke="#f6e0b9" stroke-width="2" opacity=".7"/>
+  </g>
+  <text x="522" y="1064" fill="#e87553" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">PERSPECTIVE</text>
+  <text x="522" y="1092" fill="#17364a" font-family="Georgia,serif" font-size="17" font-weight="700">What resilient places know about change</text>
+  <text x="522" y="1115" fill="#788581" font-family="Arial,sans-serif" font-size="10">Omar Khalid  ·  8 min read</text>
+
+  <!-- article art 3: world -->
+  <g clip-path="url(#thumb3)">
+    <rect x="968" y="907" width="396" height="132" fill="url(#greenCity)"/>
+    <circle cx="1268" cy="929" r="28" fill="#f4d09b" opacity=".9"/>
+    <path d="M968 1005 L1023 976 L1082 994 L1144 950 L1192 980 L1255 949 L1312 976 L1364 948 V1040 H968Z" fill="#54756c"/>
+    <path d="M1099 1039 Q1144 980 1183 962 Q1224 985 1266 1039Z" fill="#294d54"/>
+    <path d="M968 1014 Q1056 999 1120 1018 T1260 1005 T1364 1017 V1040 H968Z" fill="#355d5b"/>
+  </g>
+  <text x="968" y="1064" fill="#e87553" font-family="Arial,sans-serif" font-size="9" font-weight="700" letter-spacing="1.5">WORLD</text>
+  <text x="968" y="1092" fill="#17364a" font-family="Georgia,serif" font-size="17" font-weight="700">A generation redrawing the global map</text>
+  <text x="968" y="1115" fill="#788581" font-family="Arial,sans-serif" font-size="10">Ayesha Noor  ·  5 min read</text>
+
+  <text x="76" y="1158" fill="#8b9690" font-family="Arial,sans-serif" font-size="9" letter-spacing="1.2">DOJO NEWS  ·  REPORTING WITH CONTEXT</text>
+  <text x="1254" y="1158" fill="#8b9690" font-family="Arial,sans-serif" font-size="9" letter-spacing="1">A CLEARER VIEW</text>
+</svg>

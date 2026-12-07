@@ -10,5 +10,32 @@ services:
     envVars:
       - key: MONGODB_URI
         sync: false
-      - key: NEWSDATA_API_KEY
+      - key: SESSION_SECRET
         sync: false
+      - key: CLIENT_URL
+        sync: false
+      - key: CLOUDINARY_CLOUD_NAME
+        sync: false
+      - key: CLOUDINARY_API_KEY
+        sync: false
+      - key: CLOUDINARY_API_SECRET
+        sync: false
+      - key: AI_PROVIDER
+        value: gemini
+
+  - type: worker
+    name: dojoblog-worker
+    runtime: node
+    plan: starter
+    rootDir: backend
+    buildCommand: npm ci
+    startCommand: npm run worker
+    envVars:
+      - key: MONGODB_URI
+        sync: false
+      - key: AI_PROVIDER
+        value: gemini
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemini-3.1-flash-lite

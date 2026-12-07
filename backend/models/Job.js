@@ -8,6 +8,11 @@ const jobSchema = new mongoose.Schema(
       required: true,
       index: true,
     },
+    stage: {
+      type: String,
+      enum: ["queued", "fetch", "normalize", "select", "draft", "validate", "publish"],
+      default: "queued",
+    },
     idempotencyKey: {
       type: String,
       required: true,
@@ -21,7 +26,7 @@ const jobSchema = new mongoose.Schema(
     },
     status: {
       type: String,
-      enum: ["queued", "running", "succeeded", "failed", "expired"],
+      enum: ["queued", "running", "succeeded", "failed", "quota-blocked", "expired"],
       default: "queued",
       index: true,
     },
@@ -30,6 +35,8 @@ const jobSchema = new mongoose.Schema(
       default: 0,
       min: 0,
     },
+    totalAttemptCount: { type: Number, default: 0, min: 0 },
+    manualRetryCount: { type: Number, default: 0, min: 0 },
     maxAttempts: {
       type: Number,
       default: 5,

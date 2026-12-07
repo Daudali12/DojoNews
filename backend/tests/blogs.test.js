@@ -102,6 +102,7 @@ test("runs request middleware before API routes", async () => {
     assert.deepEqual(await response.json(), {
       status: "degraded",
       database: "disconnected",
+      authentication: "configured",
     });
     assert.equal(middlewareRan, true);
   } finally {

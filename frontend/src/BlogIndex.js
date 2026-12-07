@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import BlogList from "./BlogList";
 import { postsUrl } from "./api";
@@ -7,6 +7,7 @@ import useFetch from "./useFetch";
 function BlogIndex() {
   const [searchParams, setSearchParams] = useSearchParams();
   const search = searchParams.get("q") || "";
+  const [searchDraft, setSearchDraft] = useState(search);
   const category = searchParams.get("category") || "";
   const page = Math.max(1, Number.parseInt(searchParams.get("page"), 10) || 1);
   const query = searchParams.toString();
@@ -14,6 +15,9 @@ function BlogIndex() {
     postsUrl(query ? `?${query}` : "")
   );
   const posts = data?.posts || [];
+  const totalPages = Math.max(1, data?.pages || 1);
+
+  useEffect(() => setSearchDraft(search), [search]);
 
   const updateFilter = (key, value) => {
     const next = new URLSearchParams(searchParams);
@@ -53,7 +57,8 @@ function BlogIndex() {
       >
         <label htmlFor="post-search">Search stories</label>
         <input
-          defaultValue={search}
+          value={searchDraft}
+          onChange={(event) => setSearchDraft(event.target.value)}
           id="post-search"
           name="search"
           placeholder="Title, excerpt, or tag"
@@ -119,10 +124,10 @@ function BlogIndex() {
               Previous
             </button>
             <span>
-              Page {data.page} of {Math.max(data.pages, 1)}
+              Page {data.page} of {totalPages}
             </span>
             <button
-              disabled={page >= data.pages}
+              disabled={page >= totalPages}
               onClick={() => changePage(page + 1)}
               type="button"
             >

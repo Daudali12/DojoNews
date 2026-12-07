@@ -16,6 +16,7 @@ function AuthForm({ mode }) {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const [resetToken, setResetToken] = useState(searchParams.get("token") || "");
+  const [devResetToken, setDevResetToken] = useState("");
   const [notice, setNotice] = useState("");
 
   if (!isLoading && user && !isResetRequest && !isResetConfirm) {
@@ -44,6 +45,7 @@ function AuthForm({ mode }) {
         setNotice(result.message);
         if (result.developmentResetToken) {
           setResetToken(result.developmentResetToken);
+          setDevResetToken(result.developmentResetToken);
         }
         return;
       }
@@ -107,7 +109,19 @@ function AuthForm({ mode }) {
                 : "Sign in to manage your stories."}
         </p>
         {error && <p className="form-error" role="alert">{error}</p>}
-        {notice && <p className="admin-notice" role="status">{notice}</p>}
+        {notice && (
+          <div className="admin-notice" role="status">
+            <p>{notice}</p>
+            {isResetRequest && devResetToken && (
+              <p className="dev-reset-link">
+                Development reset link:{" "}
+                <Link to={`/reset-password?token=${encodeURIComponent(devResetToken)}`}>
+                  Choose a new password
+                </Link>
+              </p>
+            )}
+          </div>
+        )}
         <form onSubmit={handleSubmit}>
           <label htmlFor="auth-email">Email</label>
           <input

@@ -34,9 +34,7 @@ function connectToDatabase() {
 
 async function ensureDatabaseConnection(req, res, next) {
   if (
-    req.path === "/health" ||
-    req.path === "/api/news" ||
-    req.path.startsWith("/api/news/")
+    req.path === "/health"
   ) {
     return next();
   }

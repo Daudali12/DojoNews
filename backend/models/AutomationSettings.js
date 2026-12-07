@@ -14,12 +14,16 @@ const automationSettingsSchema = new mongoose.Schema(
     },
     enabled: {
       type: Boolean,
-      default: true,
+      default: false,
       required: true,
     },
     updatedBy: {
       type: String,
       default: "",
+    },
+    workerHeartbeatAt: {
+      type: Date,
+      default: null,
     },
   },
   { timestamps: true, versionKey: false }

@@ -8,21 +8,30 @@ const useFetch = (url) => {
 
   useEffect(() => {
     const abortCont = new AbortController();
+    setData(null);
+    setIsPending(true);
+    setError(null);
     apiFetch(url, { signal: abortCont.signal })
       .then(async (res) => {
-        const result = await res.json();
+        let result = {};
+        try {
+          result = await res.json();
+        } catch {
+          result = {};
+        }
         if (!res.ok) {
-          throw Error(result.error || "Could not fetch the data for that resource");
+          throw Error(result.error || `Could not load this content (status ${res.status}).`);
         }
         return result;
       })
       .then((data) => {
+        if (abortCont.signal.aborted) return;
         setData(data);
         setIsPending(false);
         setError(null);
       })
       .catch((e) => {
-        if (e.name !== "AbortError") {
+        if (e.name !== "AbortError" && !abortCont.signal.aborted) {
           setIsPending(false);
           setError(e.message);
         }

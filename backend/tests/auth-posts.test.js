@@ -8,6 +8,8 @@ const posts = new Map();
 const revisions = new Map();
 const sources = new Map();
 const jobs = new Map();
+const newsItems = new Map();
+const auditEvents = [];
 let nextUserId = 1;
 let nextPostId = 1;
 let nextRevisionId = 1;
@@ -107,7 +109,7 @@ class FakeQuery {
 class FakeBlog {
   constructor(fields) {
     Object.assign(this, fields);
-    this._id = String(nextPostId++);
+    this._id = String(nextPostId++).padStart(24, "0");
     this.revisionCounter = 0;
   }
 
@@ -122,6 +124,10 @@ class FakeBlog {
 
   static async findOne(query) {
     return Array.from(posts.values()).find((post) => matches(post, query)) || null;
+  }
+
+  static async findById(id) {
+    return posts.get(String(id)) || null;
   }
 
   static async countDocuments(query) {
@@ -216,6 +222,39 @@ class FakeJob {
       ) || null
     );
   }
+
+}
+
+class FakeNewsItem {
+  static find(query) {
+    const values = Array.from(newsItems.values()).filter((item) =>
+      item.publishedAt >= query.publishedAt.$gte &&
+      item.publishedAt <= query.publishedAt.$lte &&
+      (!query.category || item.category === query.category)
+    );
+    return new FakeListQuery(values);
+  }
+
+  static async countDocuments(query) {
+    return Array.from(newsItems.values()).filter((item) =>
+      item.publishedAt >= query.publishedAt.$gte &&
+      item.publishedAt <= query.publishedAt.$lte &&
+      (!query.category || item.category === query.category)
+    ).length;
+  }
+}
+
+class FakeStoryForNews {
+  static async find() {
+    return [];
+  }
+}
+
+class FakeAuditEvent {
+  static async create(event) {
+    auditEvents.push(event);
+    return event;
+  }
 }
 
 const server = createApp({
@@ -224,6 +263,9 @@ const server = createApp({
   JobModel: FakeJob,
   RevisionModel: FakeRevision,
   UserModel: FakeUser,
+  NewsItemModel: FakeNewsItem,
+  StoryModel: FakeStoryForNews,
+  AuditEventModel: FakeAuditEvent,
   verifyFeedUrl: async (url) => new URL(url).toString(),
 }).listen(0);
 let baseUrl;
@@ -237,6 +279,30 @@ after(async () => {
   await new Promise((resolve, reject) => {
     server.close((error) => (error ? reject(error) : resolve()));
   });
+});
+
+test("public headline endpoint serves only fresh ingested items and supports category filters", async () => {
+  newsItems.clear();
+  const now = Date.now();
+  newsItems.set("fresh-ai", {
+    _id: "fresh-ai", headline: "New AI research announced", excerpt: "A source summary.",
+    publisher: "Example Press", sourceUrl: "https://example.com/ai", category: "ai",
+    publishedAt: new Date(now - 60 * 60 * 1000), storyId: null,
+  });
+  newsItems.set("old-market", {
+    _id: "old-market", headline: "Old market report", excerpt: "Old summary.",
+    publisher: "Market Press", sourceUrl: "https://example.com/old", category: "markets",
+    publishedAt: new Date(now - 25 * 60 * 60 * 1000), storyId: null,
+  });
+  const response = await fetch(`${baseUrl}/api/news?category=ai`);
+  assert.equal(response.status, 200);
+  const result = await response.json();
+  assert.equal(result.total, 1);
+  assert.equal(result.articles[0].title, "New AI research announced");
+  assert.equal(result.articles[0].link, "https://example.com/ai");
+  assert.equal(result.articles[0].category, "ai");
+  const invalid = await fetch(`${baseUrl}/api/news?category=pakistan`);
+  assert.equal(invalid.status, 400);
 });
 
 async function getCsrf(cookie = "") {
@@ -543,4 +609,62 @@ test("writers can save private drafts, publish, revise, and unpublish their post
   assert.equal(unpublishResponse.status, 200);
   const hiddenResponse = await fetch(`${baseUrl}/api/posts/${published.slug}`);
   assert.equal(hiddenResponse.status, 404);
+
+  // Admin can archive and edit posts, while writers cannot edit/unpublish archived posts.
+  const republishResponse = await postJson(
+    `/api/dashboard/posts/${draft.id}/publish`,
+    {},
+    cookie,
+    token
+  );
+  assert.equal(republishResponse.status, 200);
+
+  const adminPatchResponse = await postJson(
+    `/api/admin/posts/${draft.id}`,
+    { title: "Admin edited headline", category: "ai", tags: ["updated-tag"] },
+    otherWriterSession.cookie,
+    otherWriterSession.token,
+    "PATCH"
+  );
+  assert.equal(adminPatchResponse.status, 200);
+
+  const searchEditedResponse = await fetch(`${baseUrl}/api/posts?q=Admin%20edited&category=ai`);
+  const searchEdited = await searchEditedResponse.json();
+  assert.equal(searchEdited.total, 1);
+  assert.equal(searchEdited.posts[0].title, "Admin edited headline");
+
+  const archiveResponse = await postJson(
+    `/api/admin/posts/${draft.id}/archive`,
+    {},
+    otherWriterSession.cookie,
+    otherWriterSession.token
+  );
+  assert.equal(archiveResponse.status, 200);
+  assert.equal((await archiveResponse.json()).status, "archived");
+
+  const writerEditArchived = await postJson(
+    `/api/dashboard/posts/${draft.id}`,
+    { title: "Should fail" },
+    cookie,
+    token,
+    "PATCH"
+  );
+  assert.equal(writerEditArchived.status, 409);
+
+  const writerUnpublishArchived = await postJson(
+    `/api/dashboard/posts/${draft.id}/unpublish`,
+    {},
+    cookie,
+    token
+  );
+  assert.equal(writerUnpublishArchived.status, 409);
+
+  const restoreResponse = await postJson(
+    `/api/admin/posts/${draft.id}/restore`,
+    {},
+    otherWriterSession.cookie,
+    otherWriterSession.token
+  );
+  assert.equal(restoreResponse.status, 200);
+  assert.equal((await restoreResponse.json()).status, "draft");
 });

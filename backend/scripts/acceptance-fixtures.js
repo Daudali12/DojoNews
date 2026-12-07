@@ -22,7 +22,7 @@ async function run() {
     now,
     safeFetch: async () => ({ body: xml }),
   });
-  assert.equal(items.length, 3);
+  assert.equal(items.length, 4);
 
   for (const item of items) {
     assert.ok(item.publishedAt);
@@ -30,26 +30,48 @@ async function run() {
       normalizedTopic: item.headline,
       category: item.category,
     };
+    const bodies = {
+      politics: {
+        title: "Lawmakers advance revised election rules",
+        excerpt: "A final vote approved campaign rule changes that take effect next year.",
+        body: `DojoNews Synthetic Feed reported legislators backed election measures during a final chamber vote, with revised campaign rules taking effect next year.\n\nAccording to DojoNews Synthetic Feed, parliamentary committees will publish guidance for regional offices next month.`,
+      },
+      ai: {
+        title: "Organization adds safeguards to AI review",
+        excerpt: "Engineers plan pre-release oversight and monthly evaluations.",
+        body: "DojoNews Synthetic Feed reported the organization introduced additional oversight for automated systems before any release. Engineers plan monthly evaluations and will share results from machine learning tools used in customer service.",
+      },
+      markets: {
+        title: "Investors review inflation and rate outlook",
+        excerpt: "Consumer price growth slowed while officials maintained their rate outlook.",
+        body: "DojoNews Synthetic Feed reported investors reviewed inflation figures and benchmark rates on Monday as consumer prices slowed. Officials said borrowing costs would remain unchanged through June while market trading volume increased.",
+      },
+      cybersecurity: {
+        title: "Security vendor patches account flaw",
+        excerpt: "A patch addresses a software flaw affecting customer accounts.",
+        body: "DojoNews Synthetic Feed reported a software flaw exposed customer accounts on affected deployments. The vendor released a patch for affected versions, and administrators can update those installations.\n\nAccording to DojoNews Synthetic Feed, the advisory describes affected products and remediation steps.",
+      },
+    };
     const draft = {
-      title: item.headline,
-      excerpt: item.excerpt,
-      body: `# ${item.headline}\n\n${item.excerpt}`,
+      ...bodies[item.category],
       category: item.category,
       tags: [item.category],
       sourceItemIds: ["fixture-news-1"],
     };
+    assert.ok(draft.title, `No draft fixture configured for ${item.category}`);
     assert.equal(
       validateDraft(draft, story, [{
         _id: { toString: () => "fixture-news-1" },
         headline: item.headline,
         excerpt: item.excerpt,
+        publisher: item.publisher,
         publishedAt: item.publishedAt,
       }], now),
       null
     );
   }
 
-  console.log("Step 4 fixture acceptance passed: 3 fresh stories, 3 valid drafts.");
+  console.log("Step 4 fixture acceptance passed: 4 fresh stories, 4 valid drafts.");
 }
 
 run().catch((error) => {

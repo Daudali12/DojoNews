@@ -120,6 +120,7 @@ const blogSchema = new mongoose.Schema(
 );
 
 blogSchema.index({ slug: 1 }, { unique: true, sparse: true });
+blogSchema.index({ status: 1, publishedAt: -1, createdAt: -1 });
 blogSchema.index(
   { storyId: 1 },
   { unique: true, partialFilterExpression: { storyId: { $type: "objectId" } } }

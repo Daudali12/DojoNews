@@ -8,7 +8,6 @@ const MongoStore = require("connect-mongo").default;
 const createAuthRouter = require("./routes/auth");
 const createAdminRouter = require("./routes/admin");
 const createBlogRouter = require("./routes/blogs");
-const createNewsRouter = require("./routes/news");
 const createPostsRouter = require("./routes/posts");
 const Blog = require("./models/Blog");
 const Job = require("./models/Job");
@@ -26,6 +25,41 @@ function escapeHtml(value) {
     .replace(/</g, "&lt;")
     .replace(/>/g, "&gt;")
     .replace(/"/g, "&quot;");
+}
+
+function markdownHtml(value) {
+  const inline = (text) => escapeHtml(text).replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>')
+    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>").replace(/__([^_]+)__/g, "<strong>$1</strong>")
+    .replace(/\*([^*\n]+)\*/g, "<em>$1</em>").replace(/_([^_\n]+)_/g, "<em>$1</em>").replace(/`([^`]+)`/g, "<code>$1</code>");
+  return String(value || "").trim().split(/\n\s*\n/).map((block) => {
+    const lines = block.split("\n");
+    const heading = lines.length === 1 && lines[0].match(/^(#{1,4})\s+(.+)$/);
+    if (heading) return `<h${heading[1].length + 1}>${inline(heading[2])}</h${heading[1].length + 1}>`;
+    if (lines.every((line) => /^\s*[-*+]\s+/.test(line))) return `<ul>${lines.map((line) => `<li>${inline(line.replace(/^\s*[-*+]\s+/, ""))}</li>`).join("")}</ul>`;
+    if (lines.every((line) => /^\s*\d+[.)]\s+/.test(line))) return `<ol>${lines.map((line) => `<li>${inline(line.replace(/^\s*\d+[.)]\s+/, ""))}</li>`).join("")}</ol>`;
+    if (lines.every((line) => /^\s*>\s?/.test(line))) return `<blockquote>${lines.map((line) => `<p>${inline(line.replace(/^\s*>\s?/, ""))}</p>`).join("")}</blockquote>`;
+    return `<p>${lines.map(inline).join("<br />")}</p>`;
+  }).join("");
+}
+
+function safeExternalUrl(value) {
+  try {
+    const parsed = new URL(value);
+    if (["http:", "https:"].includes(parsed.protocol)) return parsed.href;
+  } catch {}
+  return "#";
+}
+
+function slugFallback(title, id) {
+  const base = String(title || "post")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "")
+    .slice(0, 60);
+  const suffix = String(id || "").replace(/[^a-z0-9]/gi, "").slice(-8).toLowerCase();
+  return `${base || "post"}-${suffix}`;
 }
 
 function xmlEscape(value) {
@@ -63,14 +97,13 @@ function renderPage(indexPath, { title, description, canonical, markup }) {
 function createApp({
   BlogModel = Blog,
   RevisionModel = PostRevision,
+  NewsItemModel = NewsItem,
+  StoryModel = Story,
   SourceModel = Source,
   JobModel = Job,
   UserModel = User,
   SettingsModel = AutomationSettings,
   AuditEventModel = AuditEvent,
-  newsApiKey = process.env.NEWSDATA_API_KEY,
-  newsProviderUrl = process.env.NEWS_API_URL,
-  newsFetch = global.fetch,
   beforeRoutes,
   sessionStore,
   sessionSecret = process.env.SESSION_SECRET,
@@ -149,14 +182,15 @@ function createApp({
   app.use(["/api/auth", "/api/dashboard", "/api/admin"], sessionMiddleware);
   app.use("/api/auth", createAuthRouter({ UserModel }));
   app.use("/api/admin", createAdminRouter({
+    BlogModel,
     SourceModel,
     JobModel,
     SettingsModel,
     AuditEventModel,
     UserModel,
     RevisionModel,
-    NewsItemModel: NewsItem,
-    StoryModel: Story,
+    NewsItemModel,
+    StoryModel,
     verifyFeedUrl,
   }));
 
@@ -179,21 +213,25 @@ function createApp({
       const posts = await BlogModel.find(
         { $or: [{ status: "published" }, { status: { $exists: false } }] }
       ).sort({ publishedAt: -1, createdAt: -1 });
-      const origin = pageOrigin(req);
-      const urls = posts
+      const origin = pageOrigin(req).replace(/\/+$/, "");
+      const baseEntries = [
+        `  <url>\n    <loc>${xmlEscape(`${origin}/`)}</loc>\n  </url>`,
+        `  <url>\n    <loc>${xmlEscape(`${origin}/blogs`)}</loc>\n  </url>`,
+      ];
+      const urls = baseEntries.concat(posts
         .map((post) => {
           const content = post.publishedContent || post;
-          const slug = post.slug;
+          const slug = post.slug || slugFallback(content.title, post._id);
           if (!slug) return "";
           const lastModified = post.updatedAt || post.publishedAt || post.createdAt;
           return [
             "  <url>",
-            `    <loc>${xmlEscape(`${origin.replace(/\/+$/, "")}/blogs/${encodeURIComponent(slug)}`)}</loc>`,
+            `    <loc>${xmlEscape(`${origin}/blogs/${encodeURIComponent(slug)}`)}</loc>`,
             lastModified ? `    <lastmod>${new Date(lastModified).toISOString()}</lastmod>` : "",
             "  </url>",
           ].filter(Boolean).join("\n");
         })
-        .filter(Boolean)
+        .filter(Boolean))
         .join("\n");
       res.type("application/xml").send(
         `<?xml version="1.0" encoding="UTF-8"?>\n` +
@@ -205,18 +243,45 @@ function createApp({
       const buildPath = path.resolve(__dirname, "..", "frontend", "build");
       const indexPath = path.join(buildPath, "index.html");
       if (!fs.existsSync(indexPath)) return next();
-      const posts = await BlogModel.find({
+      const categories = ["all", "politics", "ai", "cybersecurity", "markets"];
+      const selectedCategory = categories.includes(String(req.query.category || "").toLowerCase()) ? String(req.query.category || "all").toLowerCase() : "all";
+      const storiesPage = Math.max(1, Number.parseInt(req.query.storiesPage, 10) || 1);
+      const storiesPerPage = 3;
+      const newsFilter = { publishedAt: { $gte: new Date(Date.now() - 24 * 60 * 60 * 1000), $lte: new Date() } };
+      if (selectedCategory !== "all") newsFilter.category = selectedCategory;
+      const [news, posts, totalPosts] = await Promise.all([
+        NewsItemModel.find(newsFilter).sort({ publishedAt: -1, _id: 1 }).limit(12),
+        BlogModel.find({
         $or: [{ status: "published" }, { status: { $exists: false } }],
-      }).sort({ publishedAt: -1, createdAt: -1 }).limit(4);
+        }).sort({ publishedAt: -1, createdAt: -1 }).skip((storiesPage - 1) * storiesPerPage).limit(storiesPerPage),
+        BlogModel.countDocuments({ $or: [{ status: "published" }, { status: { $exists: false } }] }),
+      ]);
+      const newsCard = (article, featured = false) => {
+        let url = "#top-stories";
+        try { const parsed = new URL(article.sourceUrl); if (["http:", "https:"].includes(parsed.protocol)) url = parsed.href; } catch {}
+        return `<article class="news-card${featured ? " news-card--featured" : ""}"><div class="news-card-content"><div class="news-card-meta"><span>${escapeHtml(article.publisher)}</span><time datetime="${escapeHtml(article.publishedAt?.toISOString?.() || article.publishedAt || "")}">${escapeHtml(new Date(article.publishedAt).toLocaleString())}</time></div><h3><a href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(article.headline)}</a></h3>${article.excerpt ? `<p>${escapeHtml(article.excerpt)}</p>` : ""}<a class="read-story" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">Read at source &rarr;</a></div></article>`;
+      };
+      const latestHeadlines = news.slice(1).map((item) => newsCard(item)).join("");
       const cards = posts.map((post) => {
         const content = post.publishedContent || post;
         const link = `/blogs/${encodeURIComponent(post.slug || post._id)}`;
-        return `<article class="home-story-card"><p class="post-category">${escapeHtml(content.category)}</p><h3><a href="${escapeHtml(link)}">${escapeHtml(content.title)}</a></h3><p>${escapeHtml(content.excerpt || content.body?.slice(0, 220) || "")}</p><a class="read-story" href="${escapeHtml(link)}">Read story</a></article>`;
+        const excerpt = String(content.excerpt || content.body || "").trim();
+        return `<article class="writer-story-card"><p class="eyebrow">${escapeHtml(content.category)}</p><h3><a href="${escapeHtml(link)}">${escapeHtml(content.title)}</a></h3><p>${escapeHtml(excerpt.length > 180 ? `${excerpt.slice(0, 177).trimEnd()}...` : excerpt)}</p><a class="writer-story-read" href="${escapeHtml(link)}">Read story &rarr;</a></article>`;
       }).join("");
-      const markup = `<main class="news-home"><header class="news-toolbar"><p class="eyebrow">YOUR DAILY GLOBAL BRIEFING</p><h1>News that moves the world.</h1><p>AI, international markets and the stories shaping today.</p></header><section class="home-latest-stories"><p class="eyebrow">DOJO JOURNAL</p><h2>Latest stories</h2><div class="news-grid">${cards || "<p>No published stories yet.</p>"}</div><p><a href="/blogs">Browse all stories</a></p></section></main>`;
+      const storiesPages = Math.max(1, Math.ceil(totalPosts / storiesPerPage));
+      const storiesPageLink = (target, label, disabled) => {
+        const params = new URLSearchParams(req.query);
+        if (target > 1) params.set("storiesPage", String(target)); else params.delete("storiesPage");
+        return `<a class="pagination-link${disabled ? " is-disabled" : ""}"${disabled ? ' aria-disabled="true"' : ` href="/?${escapeHtml(params.toString())}#writer-stories-title"`}>${label}</a>`;
+      };
+      const storiesPagination = storiesPages > 1
+        ? `<nav class="pagination" aria-label="Homepage story pages">${storiesPageLink(storiesPage - 1, "Previous", storiesPage <= 1)}<span>Page ${storiesPage} of ${storiesPages}</span>${storiesPageLink(storiesPage + 1, "Next", storiesPage >= storiesPages)}</nav>`
+        : "";
+      const categoryOptions = [["all", "All topics"], ["politics", "Politics"], ["ai", "AI"], ["cybersecurity", "Cybersecurity"], ["markets", "Markets"]].map(([id, label]) => `<option value="${id}"${selectedCategory === id ? " selected" : ""}>${label}</option>`).join("");
+      const markup = `<main class="news-home"><header class="news-toolbar"><div><p class="eyebrow">YOUR DAILY GLOBAL BRIEFING</p><h1 class="news-tagline">News that moves the world.</h1><p class="toolbar-copy">AI, international markets and the stories shaping today.</p></div><form class="language-control" method="get" action="/"><label for="home-category">Category</label><select id="home-category" name="category" onchange="this.form.submit()">${categoryOptions}</select><noscript><button type="submit">Apply</button></noscript></form></header><div class="breaking-strip"><span class="breaking-label">THE BRIEF</span><span>Recent stories from configured GDELT and publisher RSS sources</span></div><section class="lead-section" id="top-stories"><div class="section-heading"><div><p class="eyebrow">EDITOR'S PICK</p><h2>Top story</h2></div><span class="section-kicker">GLOBAL / TODAY</span></div>${news[0] ? newsCard(news[0], true) : `<div class="lead-placeholder"><p class="eyebrow">SOURCE FEED</p><h2>No fresh headlines are available right now.</h2><p>Headlines appear after the background worker checks configured sources.</p></div>`}</section><section class="home-latest-stories"><div class="section-heading"><div><p class="eyebrow">LATEST HEADLINES</p><h2>Latest news</h2></div><a href="#top-stories">Back to top &uarr;</a></div>${latestHeadlines ? `<div class="news-grid">${latestHeadlines}</div>` : `<p class="feed-notice">No more fresh headlines found.</p>`}</section><section class="home-writer-stories" id="writer-stories-title"><div class="section-heading"><div><p class="eyebrow">DOJO JOURNAL</p><h2>Latest stories</h2></div><a href="/blogs">All stories &rarr;</a></div><div class="writer-story-grid">${cards || "<p>No stories published yet.</p>"}</div>${storiesPagination}</section><footer class="news-footer"><span>DOJO NEWS</span><span>Headlines link to their original publishers.</span></footer></main>`;
       const description = "Global headlines and the latest stories from Dojo News writers.";
       return res.type("html").send(renderPage(indexPath, {
-        title: "Dojo News | Global Headlines", description,
+        title: "Global Headlines", description,
         canonical: pageOrigin(req), markup,
       }));
     });
@@ -234,16 +299,37 @@ function createApp({
       if (category) conditions.push({ category: { $regex: `^${category.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, $options: "i" } });
       if (search) {
         const expression = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
-        conditions.push({ $or: [{ title: expression }, { excerpt: expression }, { body: expression }, { tags: expression }] });
+        conditions.push({ $or: [{ title: expression }, { excerpt: expression }, { tags: expression }] });
       }
       const filter = conditions.length === 1 ? statusFilter : { $and: conditions };
-      const posts = await BlogModel.find(filter).sort({ publishedAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit);
-      const cards = posts.map((post) => {
+      const [posts, total, categories] = await Promise.all([
+        BlogModel.find(filter).sort({ publishedAt: -1, createdAt: -1 }).skip((page - 1) * limit).limit(limit),
+        BlogModel.countDocuments(filter),
+        BlogModel.distinct("category", statusFilter),
+      ]);
+      const cards = await Promise.all(posts.map(async (post) => {
         const content = post.publishedContent || post;
-        const link = `/blogs/${encodeURIComponent(post.slug || post._id)}`;
-        return `<article class="blog-preview"><a href="${escapeHtml(link)}"><p class="blog-author">Written by ${escapeHtml(post.author)}</p><h2>${escapeHtml(content.title)}</h2><p class="post-category">${escapeHtml(content.category)}</p><p class="blog-excerpt">${escapeHtml(content.excerpt || content.body?.slice(0, 180) || "")}</p><span class="blog-read-more">Read story</span></a></article>`;
-      }).join("");
-      const markup = `<main class="blog-index"><header class="blog-index-header"><p class="eyebrow">DOJO JOURNAL</p><h1>Stories from our writers</h1><p>Ideas, perspectives, and stories from the Dojo community.</p></header><section><h2>Latest stories</h2>${cards || "<p>No published stories found.</p>"}</section></main>`;
+        const link = `/blogs/${encodeURIComponent(post.slug || slugFallback(content.title, post._id))}`;
+        const query = new URLSearchParams(req.query); query.delete("page");
+        const backTo = `/blogs${query.size ? `?${query.toString()}` : ""}`;
+        const excerpt = String(content.excerpt || content.body || "").trim();
+        const summary = excerpt.length > 180 ? `${excerpt.slice(0, 177).trimEnd()}...` : excerpt;
+        let aiMeta = "";
+        if (post.origin === "automated") {
+          const revision = post.publishedRevisionId ? await RevisionModel.findById(post.publishedRevisionId).catch(() => null) : null;
+          const meta = revision?.modelMetadata || {};
+          const chip = meta.provider ? `<span class="model-meta-chip">${escapeHtml(meta.provider)}${meta.model ? ` &middot; ${escapeHtml(meta.model)}` : ""}</span>` : "";
+          aiMeta = `<div class="ai-article-meta"><p class="ai-generated-label">AI-generated article</p>${chip}</div>`;
+        }
+        return `<article class="blog-preview"><a href="${escapeHtml(link)}?backTo=${encodeURIComponent(backTo)}"><p class="blog-author">Written by ${escapeHtml(post.author)}</p>${aiMeta}<h3>${escapeHtml(content.title)}</h3><p class="post-category">${escapeHtml(content.category)}</p>${summary ? `<p class="blog-excerpt">${escapeHtml(summary)}</p>` : ""}<span class="blog-read-more">Read story &rarr;</span></a></article>`;
+      }));
+      const selectedCategory = typeof req.query.category === "string" ? req.query.category : "";
+      const categoryOptions = categories.map((item) => `<option value="${escapeHtml(item)}"${item.toLowerCase() === selectedCategory.toLowerCase() ? " selected" : ""}>${escapeHtml(item)}</option>`).join("");
+      const clear = search || selectedCategory ? `<a class="filter-clear" href="/blogs">Clear filters</a>` : "";
+      const pages = Math.max(1, Math.ceil(total / limit));
+      const pageLink = (target, label, disabled) => { const params = new URLSearchParams(req.query); if (target > 1) params.set("page", String(target)); else params.delete("page"); return `<a class="pagination-link${disabled ? " is-disabled" : ""}"${disabled ? ' aria-disabled="true"' : ` href="/blogs?${escapeHtml(params.toString())}"`}>${label}</a>`; };
+      const pagination = posts.length ? `<nav class="pagination" aria-label="Story pages">${pageLink(page - 1, "Previous", page <= 1)}<span>Page ${page} of ${pages}</span>${pageLink(page + 1, "Next", page >= pages)}</nav>` : "";
+      const markup = `<main class="blog-index"><header class="blog-index-header"><p class="eyebrow">DOJO JOURNAL</p><h1>Stories from our writers</h1><p>Ideas, perspectives, and stories from the Dojo community.</p></header><form class="post-filters" method="get" action="/blogs"><label for="post-search">Search stories</label><input id="post-search" name="q" type="search" value="${escapeHtml(search)}" placeholder="Title, excerpt, or tag" /><label for="post-category">Category</label><select id="post-category" name="category"><option value="">All categories</option>${categoryOptions}</select><button type="submit">Search</button>${clear}</form><section class="blog-list" aria-labelledby="blog-list-title"><h2 class="blog-list-title" id="blog-list-title">Latest stories</h2>${cards.join("") || `<div class="blog-empty-state"><h2>${search || selectedCategory ? "No matching stories" : "No stories published yet"}</h2><p>${search || selectedCategory ? "Try changing or clearing your filters." : "Sign in to share the first story with the community."}</p>${clear}</div>`}${pagination}</section></main>`;
       const canonical = `${pageOrigin(req)}/blogs`;
       return res.type("html").send(renderPage(indexPath, {
         title: "Stories from our writers", description: "Ideas and perspectives from the Dojo community.", canonical, markup,
@@ -266,6 +352,13 @@ function createApp({
         return next();
       }
       const content = post.publishedContent || post;
+      const revision = post.origin === "automated" && post.publishedRevisionId ? await RevisionModel.findById(post.publishedRevisionId) : null;
+      const sourceItems = revision?.sourceIds?.length ? await NewsItemModel.find({ _id: { $in: revision.sourceIds } }).lean() : [];
+      const metadata = revision?.modelMetadata || {};
+      const sourcesMarkup = sourceItems.map((source) => `<li><a href="${escapeHtml(safeExternalUrl(source.sourceUrl))}" target="_blank" rel="noopener noreferrer">${escapeHtml(source.publisher || "Original source")}: ${escapeHtml(source.headline || "")}</a></li>`).join("");
+      const tagsMarkup = content.tags?.length ? `<p class="post-tags">Tags: ${content.tags.map(escapeHtml).join(", ")}</p>` : "";
+      const modelMarkup = metadata.provider ? `<span class="model-meta-chip">Generated with ${escapeHtml(metadata.provider)}${metadata.model ? ` &middot; ${escapeHtml(metadata.model)}` : ""}</span>` : "";
+      const backTo = typeof req.query.backTo === "string" && /^\/blogs(?:\?|$)/.test(req.query.backTo) ? req.query.backTo : "/blogs";
       const title = escapeHtml(content.title || "Dojo News");
       const description = escapeHtml(content.excerpt || content.body?.slice(0, 160) || "");
       const socialImage = typeof content.cover === "string" && content.cover.startsWith("https://")
@@ -305,21 +398,23 @@ function createApp({
         )
         .replace(
           '<div id="root"></div>',
-          `<div id="root"><article><h1>${title}</h1><p>${description}</p>${escapeHtml(content.body || "")}</article></div>`
+          `<div id="root"><main class="blog-details"><article><a class="back-link" href="${escapeHtml(backTo)}">Back to stories</a>${socialImage ? `<img class="post-cover" src="${escapeHtml(socialImage)}" alt="" />` : ""}<p class="post-category">${escapeHtml(content.category)}</p>${post.origin === "automated" ? `<div class="ai-article-meta"><p class="ai-generated-label">AI-generated article</p>${modelMarkup}</div>` : ""}<h1>${title}</h1><p class="blog-author">Written by ${escapeHtml(post.author)}</p>${post.publishedAt ? `<time datetime="${escapeHtml(post.publishedAt)}">${escapeHtml(new Date(post.publishedAt).toLocaleDateString())}</time>` : ""}${content.excerpt ? `<p class="post-lead">${escapeHtml(content.excerpt)}</p>` : ""}<div class="post-body">${markdownHtml(content.body)}</div>${sourcesMarkup ? `<aside class="source-links"><h2>Supporting sources</h2><ul>${sourcesMarkup}</ul></aside>` : ""}${tagsMarkup}</article></main></div>`
         );
       return res.type("html").send(html);
     });
   app.use("/blogs", createBlogRouter(BlogModel));
-  app.use("/api/news", createNewsRouter({
-    apiKey: newsApiKey,
-    providerUrl: newsProviderUrl,
-    fetchImpl: newsFetch,
-  }));
-  app.use("/api", createPostsRouter({ BlogModel, RevisionModel }));
+  app.use("/api", createPostsRouter({ BlogModel, RevisionModel, NewsItemModel, StoryModel }));
 
   const buildPath = path.resolve(__dirname, "..", "frontend", "build");
+  const spaIndexPath = path.join(buildPath, "index.html");
   if (fs.existsSync(buildPath)) {
     app.use(express.static(buildPath));
+    app.get(/^\/(?!api(?:\/|$)|blogs(?:\/|$)|health$).*/, (req, res, next) => {
+      if (!String(req.headers.accept || "").includes("text/html") || !fs.existsSync(spaIndexPath)) {
+        return next();
+      }
+      return res.sendFile(spaIndexPath);
+    });
   }
 
   app.use((req, res) => {

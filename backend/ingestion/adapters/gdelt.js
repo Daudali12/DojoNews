@@ -83,14 +83,21 @@ function extractArticleMetadata(html, sourceUrl) {
     structured?.publisher?.name ||
     new URL(sourceUrl).hostname.replace(/^www\./, "");
 
+  let resolvedCanonical = sourceUrl;
+  if (canonicalHref) {
+    try {
+      resolvedCanonical = new URL(canonicalHref, sourceUrl).toString();
+    } catch {
+      resolvedCanonical = sourceUrl;
+    }
+  }
+
   return {
     publishedAt: publishedAt || null,
     excerpt: stripHtml(description),
     articleBody: stripHtml(structuredBody),
     publisher: stripHtml(publisher).slice(0, 200),
-    canonicalUrl: canonicalHref
-      ? new URL(canonicalHref, sourceUrl).toString()
-      : sourceUrl,
+    canonicalUrl: resolvedCanonical,
   };
 }
 
@@ -145,10 +152,9 @@ async function fetchGdeltItems(source, { safeFetch = safeFetchText, now = new Da
     return [];
   }
 
-  const maxPerCategory = Math.max(
-    1,
-    Math.ceil(source.maxItemsPerPoll / categories.length)
-  );
+  // GDELT applies maxrecords per category query. Treat the source setting as
+  // a per-category bound, so adding categories does not divide discovery capacity.
+  const maxPerCategory = Math.min(250, Math.max(1, source.maxItemsPerPoll));
   const items = [];
   const warnings = [];
 
@@ -170,6 +176,7 @@ async function fetchGdeltItems(source, { safeFetch = safeFetchText, now = new Da
       continue;
     }
 
+    let categoryItems = 0;
     for (const article of articles) {
       let result;
       try {
@@ -180,10 +187,9 @@ async function fetchGdeltItems(source, { safeFetch = safeFetchText, now = new Da
       }
       if (result) {
         items.push(result);
+        categoryItems += 1;
       }
-      if (items.length >= source.maxItemsPerPoll) {
-        return { items, warnings };
-      }
+      if (categoryItems >= maxPerCategory) break;
     }
   }
 

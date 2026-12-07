@@ -2,13 +2,14 @@ import React, { useState } from "react";
 import worldImage from "./assets/news/world.svg";
 import aiImage from "./assets/news/ai.svg";
 import marketsImage from "./assets/news/markets.svg";
-import pakistanImage from "./assets/news/pakistan.svg";
 
 const fallbackImages = {
+  politics: worldImage,
+  all: worldImage,
   top: worldImage,
   ai: aiImage,
+  cybersecurity: worldImage,
   markets: marketsImage,
-  pakistan: pakistanImage,
 };
 
 function formatPublishedAt(value) {
@@ -43,6 +44,7 @@ function NewsCard({ article, imageCategory = "top", featured = false }) {
         className={`news-card-image${imageUnavailable ? " news-card-image--illustration" : ""}`}
         src={imageUnavailable ? fallbackImage : article.imageUrl}
         alt=""
+        decoding="async"
         loading="lazy"
         data-image-fallback={imageUnavailable ? "true" : undefined}
         onError={() => {

@@ -55,7 +55,7 @@ async function enqueueDueSourceJobs({
 }) {
   const settings = await SettingsModel.findOneAndUpdate(
     { _id: "global" },
-    { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: true } },
+    { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
   if (!settings.enabled) {
@@ -134,8 +134,19 @@ async function enqueueManualSourceJob({ JobModel, sourceId, now = new Date() }) 
 async function enqueueCandidateStoryJobs({
   JobModel,
   StoryModel,
+  SettingsModel,
   now = new Date(),
 }) {
+  if (SettingsModel) {
+    const settings = await SettingsModel.findOneAndUpdate(
+      { _id: "global" },
+      { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
+      { upsert: true, new: true, setDefaultsOnInsert: true }
+    );
+    if (!settings.enabled) {
+      return 0;
+    }
+  }
   const cutoff = new Date(now.getTime() - 24 * 60 * 60 * 1000);
   const stories = await StoryModel.find({
     selectionStatus: "candidate",
@@ -176,6 +187,7 @@ async function claimNextJob({
   workerId,
   now = new Date(),
   leaseMs = DEFAULT_LEASE_MS,
+  allowedTypes,
 }) {
   await JobModel.updateMany(
     {
@@ -194,14 +206,19 @@ async function claimNextJob({
     }
   );
 
+  const typeFilter = Array.isArray(allowedTypes) && allowedTypes.length
+    ? { type: { $in: allowedTypes } }
+    : {};
+
   return JobModel.findOneAndUpdate(
     {
+      ...typeFilter,
       $or: [
         { status: "queued", runAt: { $lte: now } },
         {
           status: "running",
           leaseExpiresAt: { $lte: now },
-          attemptCount: { $lt: MAX_ATTEMPTS },
+          $expr: { $lt: ["$attemptCount", "$maxAttempts"] },
         },
       ],
     },
@@ -213,7 +230,7 @@ async function claimNextJob({
         startedAt: now,
         lastError: "",
       },
-      $inc: { attemptCount: 1 },
+      $inc: { attemptCount: 1, totalAttemptCount: 1 },
     },
     {
       new: true,
@@ -238,12 +255,13 @@ async function renewJobLease({
   }
 }
 
-async function completeJob({ JobModel, jobId, workerId, now = new Date() }) {
+async function completeJob({ JobModel, jobId, workerId, stage, now = new Date() }) {
   const result = await JobModel.updateOne(
     { _id: jobId, status: "running", lockedBy: workerId },
     {
       $set: {
         status: "succeeded",
+        ...(stage ? { stage } : {}),
         finishedAt: now,
         lockedBy: "",
         leaseExpiresAt: null,
@@ -256,13 +274,14 @@ async function completeJob({ JobModel, jobId, workerId, now = new Date() }) {
 }
 
 async function failJob({ JobModel, job, workerId, error, now = new Date() }) {
-  const terminal = job.attemptCount >= job.maxAttempts;
+  const terminal = job.attemptCount >= job.maxAttempts || error.permanent === true || error.retryable === false;
   const backoffMs = Math.min(60 * 60 * 1000, 60 * 1000 * 2 ** (job.attemptCount - 1));
   const result = await JobModel.updateOne(
     { _id: job._id, status: "running", lockedBy: workerId },
     {
       $set: {
-        status: terminal ? "failed" : "queued",
+        status: terminal ? (error.status === 429 ? "quota-blocked" : "failed") : "queued",
+        ...(error.stage ? { stage: error.stage } : {}),
         runAt: terminal ? job.runAt : new Date(now.getTime() + backoffMs),
         finishedAt: terminal ? now : null,
         lockedBy: "",
@@ -274,7 +293,27 @@ async function failJob({ JobModel, job, workerId, error, now = new Date() }) {
   if (!result.modifiedCount) {
     throw new Error("Worker no longer owns the job lease.");
   }
-  return terminal ? "failed" : "queued";
+  return terminal ? (error.status === 429 ? "quota-blocked" : "failed") : "queued";
+}
+
+async function expireJob({ JobModel, jobId, workerId, error, now = new Date() }) {
+  const result = await JobModel.updateOne(
+    { _id: jobId, status: "running", lockedBy: workerId },
+    {
+      $set: {
+        status: "expired",
+        ...(error.stage ? { stage: error.stage } : {}),
+        finishedAt: now,
+        lockedBy: "",
+        leaseExpiresAt: null,
+        lastError: String(error.message || error).slice(0, 1000),
+      },
+    }
+  );
+  if (!result.modifiedCount) {
+    throw new Error("Worker no longer owns the job lease.");
+  }
+  return "expired";
 }
 
 module.exports = {
@@ -286,6 +325,7 @@ module.exports = {
   enqueueDueSourceJobs,
   enqueueCandidateStoryJobs,
   enqueueManualSourceJob,
+  expireJob,
   ensureDefaultGdeltSource,
   failJob,
   renewJobLease,

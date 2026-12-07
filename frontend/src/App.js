@@ -37,6 +37,10 @@ function App() {
                 }
               />
               <Route
+                path="/admin"
+                element={<Navigate to="/admin/sources" replace />}
+              />
+              <Route
                 path="/dashboard/posts"
                 element={
                   <RequireAuth>

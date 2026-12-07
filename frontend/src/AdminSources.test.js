@@ -1,0 +1,135 @@
+import "@testing-library/jest-dom";
+import { fireEvent, render, screen } from "@testing-library/react";
+import { MemoryRouter } from "react-router-dom";
+import AdminSources from "./AdminSources";
+
+jest.mock("./AuthContext", () => ({
+  useAuth: () => ({
+    user: { id: "admin-1", email: "admin@example.com", role: "admin" },
+    csrfToken: "csrf-123",
+  }),
+}));
+
+afterEach(() => jest.restoreAllMocks());
+
+function mockAdminFetch(overrides = {}) {
+  return jest.spyOn(global, "fetch").mockImplementation(async (url, options = {}) => {
+    const target = String(url);
+    if (options.method === "POST" && target.includes("/unpublish")) {
+      return {
+        ok: true,
+        json: async () => ({ id: "post-1", status: "draft" }),
+      };
+    }
+    if (target.includes("/api/admin/sources")) {
+      return { ok: true, json: async () => overrides.sources || [] };
+    }
+    if (target.includes("/api/admin/jobs")) {
+      return {
+        ok: true,
+        json: async () => ({
+          jobs: overrides.jobs || [
+            {
+              id: "job-1",
+              type: "generate-post",
+              stage: "validate",
+              targetName: "AI chip update",
+              status: "failed",
+              attemptCount: 1,
+              maxAttempts: 5,
+              totalAttemptCount: 1,
+              manualRetryCount: 0,
+              runAt: "2026-12-07T09:00:00Z",
+              lastError: "Draft validation failed: unsupported claim.",
+            },
+          ],
+          page: 1,
+          pages: 1,
+          total: 1,
+        }),
+      };
+    }
+    if (target.includes("/api/admin/automation")) {
+      return {
+        ok: true,
+        json: async () => ({ enabled: false, dailyRunTimeUtc: "09:00" }),
+      };
+    }
+    if (target.includes("/api/admin/posts")) {
+      return {
+        ok: true,
+        json: async () => ({
+          posts: overrides.posts || [
+            {
+              id: "post-1",
+              slug: "live-story",
+              title: "Live story",
+              status: "published",
+              origin: "automated",
+              category: "ai",
+              author: "DojoNews AI",
+              updatedAt: "2026-12-07T09:00:00Z",
+              validationResult: "passed",
+            },
+          ],
+          page: 1,
+          pages: 1,
+          total: 1,
+        }),
+      };
+    }
+    if (target.includes("/api/admin/audit")) {
+      return { ok: true, json: async () => ({ events: [], page: 1, pages: 1, total: 0 }) };
+    }
+    if (target.includes("/api/admin/accounts")) {
+      return { ok: true, json: async () => [] };
+    }
+    if (target.includes("/api/admin/metrics")) {
+      return {
+        ok: true,
+        json: async () => ({
+          freshItems: 5,
+          candidateStories: 2,
+          ambiguousStories: 0,
+          publishedAutomated: 1,
+          failedJobs: 1,
+          quotaBlockedJobs: 0,
+          providerThrottles: 0,
+          validationFailures: 1,
+          totalJobs: 3,
+          stalledJobs: 0,
+          repeatedSourceFailures: 0,
+          workerHeartbeatStale: false,
+          workerHeartbeatAt: "2026-12-07T09:00:00Z",
+        }),
+      };
+    }
+    return { ok: true, json: async () => ({}) };
+  });
+}
+
+test("switches admin tabs, shows job stage, and explains unpublish before confirming", async () => {
+  mockAdminFetch();
+  render(
+    <MemoryRouter>
+      <AdminSources />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByText("Automatic publishing")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Jobs/i }));
+  expect(await screen.findByText("Stage: validate")).toBeInTheDocument();
+  expect(screen.getByText("AI chip update")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: /Posts/i }));
+  expect(await screen.findByText("Live story")).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Unpublish" }));
+  expect(await screen.findByRole("dialog")).toBeInTheDocument();
+  expect(screen.getByText(/removes it immediately from public listings/i)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
+  expect(await screen.findByText(/was unpublished and moved to draft/i)).toBeInTheDocument();
+});
+
