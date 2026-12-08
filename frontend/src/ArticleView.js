@@ -23,7 +23,14 @@ export default function ArticleView({ article, isPreview = false }) {
 
   return (
     <article className="article-view">
-      {safeCover && <img className="post-cover" src={safeCover} alt="" />}
+      {safeCover && (
+        <div className="story-cover article-cover">
+          <img src={safeCover} alt="" />
+          <HeadingTag className="story-cover-title article-headline article-headline--cover">
+            {article.title || "Untitled story"}
+          </HeadingTag>
+        </div>
+      )}
       <div className="article-kicker-row">
         {article.category && <p className="post-category">{article.category}</p>}
         {article.aiGenerated && (
@@ -38,9 +45,11 @@ export default function ArticleView({ article, isPreview = false }) {
           </div>
         )}
       </div>
-      <HeadingTag className="article-headline">
-        {article.title || "Untitled story"}
-      </HeadingTag>
+      {!safeCover && (
+        <HeadingTag className="article-headline">
+          {article.title || "Untitled story"}
+        </HeadingTag>
+      )}
       <div className="article-byline-row">
         {article.author && <p className="blog-author">Written by {article.author}</p>}
         {formattedDate && (

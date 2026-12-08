@@ -1,18 +1,40 @@
 const crypto = require("node:crypto");
 const bcrypt = require("bcryptjs");
 const express = require("express");
-const { rateLimit } = require("express-rate-limit");
+const { ipKeyGenerator, rateLimit } = require("express-rate-limit");
 const User = require("../models/User");
 const { requireCsrf, serializeUser } = require("../auth");
 
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const rateLimitWindowMs = 15 * 60 * 1000;
+const rateLimitMessage = "Too many attempts. Try again later.";
 const rateLimitOptions = {
-  windowMs: 15 * 60 * 1000,
+  windowMs: rateLimitWindowMs,
   limit: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: "Too many attempts. Try again later." },
+  message: { error: rateLimitMessage },
 };
+
+function loginRateLimitKey(req) {
+  return ipKeyGenerator(req.ip);
+}
+
+function getLoginAttemptLimit(environment = process.env.NODE_ENV) {
+  return environment === "production" ? 5 : 100;
+}
+
+function isLoopbackAddress(address) {
+  const normalized = String(address || "").toLowerCase().replace(/^::ffff:/, "");
+  return normalized === "127.0.0.1" || normalized === "::1";
+}
+
+function getRetryAfterSeconds(resetTime) {
+  if (!(resetTime instanceof Date)) {
+    return Math.ceil(rateLimitWindowMs / 1000);
+  }
+  return Math.max(1, Math.ceil((resetTime.getTime() - Date.now()) / 1000));
+}
 
 async function sendPasswordResetEmail({ email, token }) {
   const apiKey = process.env.RESEND_API_KEY;
@@ -45,7 +67,21 @@ function regenerateSession(req) {
 function createAuthRouter({ UserModel = User, sendResetEmail = sendPasswordResetEmail } = {}) {
   const router = express.Router();
   const registerLimiter = rateLimit(rateLimitOptions);
-  const loginLimiter = rateLimit(rateLimitOptions);
+  const loginAttemptLimit = getLoginAttemptLimit();
+  const loginLimiter = rateLimit({
+    ...rateLimitOptions,
+    keyGenerator: loginRateLimitKey,
+    limit: loginAttemptLimit,
+    skipSuccessfulRequests: true,
+    handler: (req, res) => {
+      const retryAfterSeconds = getRetryAfterSeconds(req.rateLimit?.resetTime);
+      res.set("Retry-After", String(retryAfterSeconds));
+      return res.status(429).json({
+        error: rateLimitMessage,
+        retryAfterSeconds,
+      });
+    },
+  });
   const resetLimiter = rateLimit(rateLimitOptions);
 
   router.use((req, res, next) => {
@@ -57,6 +93,36 @@ function createAuthRouter({ UserModel = User, sendResetEmail = sendPasswordReset
     req.session.csrfToken = crypto.randomBytes(32).toString("hex");
     res.json({ csrfToken: req.session.csrfToken });
   });
+
+  if (process.env.NODE_ENV !== "production") {
+    router.post("/dev/unlock-login", requireCsrf, async (req, res) => {
+      if (!isLoopbackAddress(req.socket?.remoteAddress)) {
+        return res.status(404).json({ error: "Not found." });
+      }
+
+      const body = req.body && typeof req.body === "object" ? req.body : {};
+      const email =
+        typeof body.email === "string" ? body.email.trim().toLowerCase() : "";
+      if (!emailPattern.test(email) || email.length > 254) {
+        return res.status(400).json({ error: "Enter a valid email address." });
+      }
+
+      const loginKeys = new Set(
+        [req.ip, "127.0.0.1", "::1"].map((ip) => ipKeyGenerator(ip))
+      );
+      await Promise.all(
+        Array.from(loginKeys, (key) => loginLimiter.resetKey(key))
+      );
+      const user = await UserModel.findOne({ email }).select("_id");
+      if (user && UserModel.collection?.updateOne) {
+        await UserModel.collection.updateOne(
+          { _id: user._id },
+          { $unset: { loginAttempts: "", lockUntil: "" } }
+        );
+      }
+      return res.json({ message: "Local login lockout cleared." });
+    });
+  }
 
   router.get("/me", async (req, res) => {
     if (!req.session.userId) {
@@ -226,3 +292,5 @@ function createAuthRouter({ UserModel = User, sendResetEmail = sendPasswordReset
 
 module.exports = createAuthRouter;
 module.exports.sendPasswordResetEmail = sendPasswordResetEmail;
+module.exports.getRetryAfterSeconds = getRetryAfterSeconds;
+module.exports.getLoginAttemptLimit = getLoginAttemptLimit;

@@ -17,7 +17,13 @@ test("paginates published stories on the homepage and keeps the news category", 
       return {
         ok: true,
         json: async () => ({
-          posts: [{ id: `post-${page}`, slug: `story-${page}`, title: `Story page ${page}`, category: "politics" }],
+          posts: [{
+            id: `post-${page}`,
+            slug: `story-${page}`,
+            title: `Story page ${page}`,
+            category: "politics",
+            cover: "https://example.com/cover.jpg",
+          }],
           page: Number(page),
           pages: 2,
         }),
@@ -32,7 +38,11 @@ test("paginates published stories on the homepage and keeps the news category", 
     </MemoryRouter>
   );
 
+  expect(
+    screen.getByRole("heading", { name: "A considered look at a changing world." })
+  ).toBeInTheDocument();
   expect(await screen.findByRole("heading", { name: "Story page 1" })).toBeInTheDocument();
+  expect(screen.getByRole("heading", { name: "Story page 1" }).closest(".story-card-cover")).toBeInTheDocument();
   expect(screen.getByText("Page 1 of 2")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("button", { name: "Next" }));
 

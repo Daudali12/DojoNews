@@ -14,7 +14,14 @@ async function readResponse(response) {
     }
   }
   if (!response.ok) {
-    throw new Error(result.error || "The request could not be completed.");
+    const error = new Error(result.error || "The request could not be completed.");
+    const retryAfterSeconds = Number(
+      result.retryAfterSeconds ?? response.headers.get("Retry-After")
+    );
+    if (Number.isFinite(retryAfterSeconds) && retryAfterSeconds > 0) {
+      error.retryAfterSeconds = retryAfterSeconds;
+    }
+    throw error;
   }
   return result;
 }

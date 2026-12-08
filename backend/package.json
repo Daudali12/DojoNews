@@ -8,6 +8,8 @@
     "dev": "node --watch server.js",
     "worker": "node worker.js",
     "acceptance:fixtures": "node scripts/acceptance-fixtures.js",
+    "agent:create-vector-index": "node scripts/create-agent-vector-index.js",
+    "agent:index-content": "node scripts/index-agent-content.js",
     "provision-admin": "node scripts/provision-admin.js",
     "import-json": "node scripts/import-json.js",
     "test": "node --test"

@@ -129,7 +129,12 @@ function Home() {
       <section className="news-toolbar" aria-label="Daily briefing header">
         <div>
           <p className="eyebrow">YOUR DAILY GLOBAL BRIEFING</p>
-          <h1 className="news-tagline">A considered look at a changing world.</h1>
+          <h1 className="news-tagline">
+            <span className="news-tagline-track">
+              <span>A considered look at a changing world.</span>
+              <span aria-hidden="true">A considered look at a changing world.</span>
+            </span>
+          </h1>
           <p className="toolbar-copy">
             Global politics, artificial intelligence, cybersecurity and markets — verified over the past 24 hours.
           </p>
@@ -249,20 +254,35 @@ function Home() {
           <div className="writer-story-grid">
             {writerStories.map((post) => (
               <article className="writer-story-card" key={post.id || post.slug}>
+                {post.cover && (
+                  <div className="story-cover story-card-cover">
+                    <img src={post.cover} alt="" />
+                    <h3 className="story-cover-title">
+                      <Link
+                        state={{ backTo: storyBackTo }}
+                        to={`/blogs/${encodeURIComponent(post.slug || post.id)}`}
+                      >
+                        {post.title}
+                      </Link>
+                    </h3>
+                  </div>
+                )}
                 <div className="writer-story-meta">
                   <p className="eyebrow">{post.category}</p>
                   {post.aiGenerated && (
                     <span className="ai-generated-label">AI-generated article</span>
                   )}
                 </div>
-                <h3>
-                  <Link
-                    state={{ backTo: storyBackTo }}
-                    to={`/blogs/${encodeURIComponent(post.slug || post.id)}`}
-                  >
-                    {post.title}
-                  </Link>
-                </h3>
+                {!post.cover && (
+                  <h3>
+                    <Link
+                      state={{ backTo: storyBackTo }}
+                      to={`/blogs/${encodeURIComponent(post.slug || post.id)}`}
+                    >
+                      {post.title}
+                    </Link>
+                  </h3>
+                )}
                 <p>{post.excerpt}</p>
                 <div className="writer-story-footer">
                   {post.author && <span className="writer-story-author">{post.author}</span>}

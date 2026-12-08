@@ -147,10 +147,16 @@ function Navbar() {
               </Link>
             )}
             <Link
-              className={`nav-blog-link${pathname.startsWith("/dashboard") ? " is-active" : ""}`}
+              className={`nav-blog-link${pathname.startsWith("/dashboard/posts") ? " is-active" : ""}`}
               to="/dashboard/posts"
             >
               My stories
+            </Link>
+            <Link
+              className={`nav-blog-link${pathname.startsWith("/dashboard/agent") ? " is-active" : ""}`}
+              to="/dashboard/agent"
+            >
+              Newsroom assistant
             </Link>
             <button className="nav-auth-button" onClick={handleLogout} type="button">
               Sign out

@@ -131,6 +131,40 @@ async function enqueueManualSourceJob({ JobModel, sourceId, now = new Date() }) 
   return job;
 }
 
+async function enqueueAgentWorkflowJob({
+  JobModel,
+  workflowId,
+  phase,
+  actionIds = [],
+  now = new Date(),
+}) {
+  if (!["plan", "execute"].includes(phase)) {
+    throw new Error("Agent workflow jobs must use the plan or execute phase.");
+  }
+  const actionKey = phase === "execute"
+    ? crypto.createHash("sha256").update([...actionIds].sort().join(",")).digest("hex").slice(0, 24)
+    : "initial";
+  const idempotencyKey = `agent:${phase}:${workflowId}:${actionKey}`;
+  const job = new JobModel({
+    type: "agent-workflow",
+    stage: phase === "plan" ? "agent-plan" : "agent-execute",
+    idempotencyKey,
+    entityId: workflowId,
+    payload: { phase, actionIds: [...actionIds] },
+    status: "queued",
+    runAt: now,
+    maxAttempts: MAX_ATTEMPTS,
+  });
+  try {
+    await job.save();
+    return job;
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    if (typeof JobModel.findOne !== "function") return null;
+    return JobModel.findOne({ idempotencyKey });
+  }
+}
+
 async function enqueueCandidateStoryJobs({
   JobModel,
   StoryModel,
@@ -323,6 +357,7 @@ module.exports = {
   completeJob,
   configuredRunTimeUtc,
   enqueueDueSourceJobs,
+  enqueueAgentWorkflowJob,
   enqueueCandidateStoryJobs,
   enqueueManualSourceJob,
   expireJob,

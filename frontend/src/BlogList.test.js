@@ -12,12 +12,13 @@ test("keeps public search and filters when a reader opens a story", () => {
   render(
     <MemoryRouter initialEntries={["/blogs?q=election&category=politics&page=2"]}>
       <Routes>
-        <Route path="/blogs" element={<BlogList blogs={[{ id: "one", slug: "story-one", title: "Story one", author: "Writer" }]} title="Stories" />} />
+        <Route path="/blogs" element={<BlogList blogs={[{ id: "one", slug: "story-one", title: "Story one", author: "Writer", cover: "https://example.com/cover.jpg" }]} title="Stories" />} />
         <Route path="/blogs/:slug" element={<LocationState />} />
       </Routes>
     </MemoryRouter>
   );
 
+  expect(screen.getByRole("heading", { name: "Story one" }).closest(".story-card-cover")).toBeInTheDocument();
   fireEvent.click(screen.getByRole("link", { name: /Story one/ }));
   expect(screen.getByTestId("return-location")).toHaveTextContent(
     "/blogs?q=election&category=politics&page=2"

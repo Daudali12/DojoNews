@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter as Router, Navigate, Route, Routes } from "react-router-dom";
 import AdminSources from "./AdminSources";
+import AgentWorkspace from "./agent/AgentWorkspace";
 import AuthForm from "./AuthForm";
 import { AuthProvider } from "./AuthContext";
 import BlogDetails from "./BlogDetails";
@@ -45,6 +46,14 @@ function App() {
                 element={
                   <RequireAuth>
                     <WriterPosts />
+                  </RequireAuth>
+                }
+              />
+              <Route
+                path="/dashboard/agent"
+                element={
+                  <RequireAuth>
+                    <AgentWorkspace />
                   </RequireAuth>
                 }
               />

@@ -7,12 +7,17 @@ const AutomationSettings = require("../models/AutomationSettings");
 const Blog = require("../models/Blog");
 const PostRevision = require("../models/PostRevision");
 const AuditEvent = require("../models/AuditEvent");
+const AgentWorkflow = require("../models/AgentWorkflow");
+const WorkspaceItem = require("../models/WorkspaceItem");
+const VectorChunk = require("../models/VectorChunk");
 const { publishAutomatedStory } = require("../automation/publishing");
 const { ingestSource } = require("../ingestion/pipeline");
+const { appendWorkflowEvent, processAgentWorkflowJob } = require("../agent/workflow-service");
 const {
   DEFAULT_LEASE_MS,
   claimNextJob,
   completeJob,
+  enqueueAgentWorkflowJob,
   enqueueDueSourceJobs,
   ensureDefaultGdeltSource,
   enqueueCandidateStoryJobs,
@@ -30,6 +35,9 @@ function createWorker({
   BlogModel = Blog,
   RevisionModel = PostRevision,
   AuditEventModel = AuditEvent,
+  AgentWorkflowModel = AgentWorkflow,
+  WorkspaceItemModel = WorkspaceItem,
+  VectorChunkModel = VectorChunk,
   workerId = `worker-${crypto.randomUUID()}`,
   safeFetch,
   logger = console,
@@ -101,6 +109,31 @@ function createWorker({
         logger.info(`Automated post ${result.status}: ${result.postId}.`);
         await completeJob({ JobModel, jobId: job._id, workerId, stage: "publish" });
         return true;
+      } else if (job.type === "agent-workflow") {
+        await JobModel.updateOne(
+          { _id: job._id, lockedBy: workerId },
+          { $set: { stage: job.payload?.phase === "execute" ? "agent-execute" : "agent-plan" } }
+        );
+        await processAgentWorkflowJob({
+          workflowId: job.entityId,
+          phase: job.payload?.phase,
+          actionIds: job.payload?.actionIds || [],
+          models: {
+            AgentWorkflowModel,
+            WorkspaceItemModel,
+            VectorChunkModel,
+            BlogModel,
+            NewsItemModel,
+          },
+          logger,
+        });
+        await completeJob({
+          JobModel,
+          jobId: job._id,
+          workerId,
+          stage: job.payload?.phase === "execute" ? "agent-execute" : "agent-plan",
+        });
+        return true;
       } else {
         throw new Error(`Unsupported job type: ${job.type}`);
       }
@@ -123,6 +156,26 @@ function createWorker({
       const status = error.expired
         ? await expireJob({ JobModel, jobId: job._id, workerId, error })
         : await failJob({ JobModel, job, workerId, error });
+      if (job.type === "agent-workflow") {
+        const workflow = await AgentWorkflowModel.findById(job.entityId);
+        if (workflow && !["completed", "cancelled"].includes(workflow.status)) {
+          if (status === "queued") {
+            workflow.status = job.payload?.phase === "execute" ? "executing" : "queued";
+            workflow.error = "";
+            await workflow.save();
+            await appendWorkflowEvent(workflow, "workflow.retrying", {
+              attempt: job.attemptCount,
+            });
+          } else {
+            workflow.status = "failed";
+            workflow.error = String(error.message || error).slice(0, 1000);
+            await workflow.save();
+            await appendWorkflowEvent(workflow, "workflow.failed", {
+              error: workflow.error,
+            });
+          }
+        }
+      }
       logger.info(`Job ${job._id} is ${status}.`);
       return true;
     } finally {
@@ -141,12 +194,32 @@ function createWorker({
       await ensureDefaultGdeltSource(SourceModel);
       await enqueueDueSourceJobs({ SourceModel, JobModel, SettingsModel, now });
       await enqueueCandidateStoryJobs({ JobModel, StoryModel, SettingsModel, now });
+      if (AgentWorkflowModel.db?.readyState === 1) {
+        const recoverable = await AgentWorkflowModel.find({
+          status: { $in: ["queued", "executing"] },
+        }).sort({ createdAt: 1 }).limit(50);
+        for (const workflow of recoverable) {
+          const phase = workflow.status === "queued" ? "plan" : "execute";
+          const actionIds = phase === "execute"
+            ? workflow.plan.actions
+              .filter((action) => action.status === "approved")
+              .map((action) => action.id)
+            : [];
+          await enqueueAgentWorkflowJob({
+            JobModel,
+            workflowId: workflow._id,
+            phase,
+            actionIds,
+            now,
+          });
+        }
+      }
       const settings = await SettingsModel.findOneAndUpdate(
         { _id: "global" },
         { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
         { upsert: true, new: true, setDefaultsOnInsert: true }
       );
-      const allowedTypes = settings?.enabled ? undefined : ["ingest-source"];
+      const allowedTypes = settings?.enabled ? undefined : ["ingest-source", "agent-workflow"];
       let processed = 0;
       while (processed < concurrency) {
         const batchSize = concurrency - processed;

@@ -9,6 +9,10 @@ const createAuthRouter = require("./routes/auth");
 const createAdminRouter = require("./routes/admin");
 const createBlogRouter = require("./routes/blogs");
 const createPostsRouter = require("./routes/posts");
+const createAgentRouter = require("./routes/agent");
+const AgentWorkflow = require("./models/AgentWorkflow");
+const VectorChunk = require("./models/VectorChunk");
+const WorkspaceItem = require("./models/WorkspaceItem");
 const Blog = require("./models/Blog");
 const Job = require("./models/Job");
 const PostRevision = require("./models/PostRevision");
@@ -104,6 +108,9 @@ function createApp({
   UserModel = User,
   SettingsModel = AutomationSettings,
   AuditEventModel = AuditEvent,
+  AgentWorkflowModel = AgentWorkflow,
+  WorkspaceItemModel = WorkspaceItem,
+  VectorChunkModel = VectorChunk,
   beforeRoutes,
   sessionStore,
   sessionSecret = process.env.SESSION_SECRET,
@@ -141,7 +148,7 @@ function createApp({
   );
   app.use(express.json({ limit: "1mb" }));
   if (productionWithoutSessionSecret) {
-    app.use(["/api/auth", "/api/dashboard", "/api/admin"], (req, res) => {
+    app.use(["/api/auth", "/api/dashboard", "/api/admin", "/api/agent"], (req, res) => {
       res.status(503).json({ error: "Authentication service is not configured." });
     });
   }
@@ -179,7 +186,7 @@ function createApp({
     },
   });
   app.locals.UserModel = UserModel;
-  app.use(["/api/auth", "/api/dashboard", "/api/admin"], sessionMiddleware);
+  app.use(["/api/auth", "/api/dashboard", "/api/admin", "/api/agent"], sessionMiddleware);
   app.use("/api/auth", createAuthRouter({ UserModel }));
   app.use("/api/admin", createAdminRouter({
     BlogModel,
@@ -404,6 +411,14 @@ function createApp({
     });
   app.use("/blogs", createBlogRouter(BlogModel));
   app.use("/api", createPostsRouter({ BlogModel, RevisionModel, NewsItemModel, StoryModel }));
+  app.use("/api/agent", createAgentRouter({
+    AgentWorkflowModel,
+    WorkspaceItemModel,
+    VectorChunkModel,
+    BlogModel,
+    NewsItemModel,
+    JobModel,
+  }));
 
   const buildPath = path.resolve(__dirname, "..", "frontend", "build");
   const spaIndexPath = path.join(buildPath, "index.html");

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { Link, Navigate, useLocation, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "./AuthContext";
 import { apiFetch, authUrl } from "./api";
@@ -18,6 +18,25 @@ function AuthForm({ mode }) {
   const [resetToken, setResetToken] = useState(searchParams.get("token") || "");
   const [devResetToken, setDevResetToken] = useState("");
   const [notice, setNotice] = useState("");
+  const [cooldownUntil, setCooldownUntil] = useState(0);
+  const [cooldownSeconds, setCooldownSeconds] = useState(0);
+
+  useEffect(() => {
+    if (!cooldownUntil) return undefined;
+
+    const updateCooldown = () => {
+      const remaining = Math.max(0, Math.ceil((cooldownUntil - Date.now()) / 1000));
+      setCooldownSeconds(remaining);
+      if (remaining === 0) {
+        setCooldownUntil(0);
+        setError("");
+      }
+    };
+
+    updateCooldown();
+    const timer = window.setInterval(updateCooldown, 1000);
+    return () => window.clearInterval(timer);
+  }, [cooldownUntil]);
 
   if (!isLoading && user && !isResetRequest && !isResetConfirm) {
     return <Navigate to="/dashboard/posts" replace />;
@@ -25,6 +44,7 @@ function AuthForm({ mode }) {
 
   const handleSubmit = async (event) => {
     event.preventDefault();
+    if (cooldownSeconds > 0) return;
     setError("");
     setIsSubmitting(true);
 
@@ -81,10 +101,22 @@ function AuthForm({ mode }) {
       navigate(destination, { replace: true });
     } catch (requestError) {
       setError(requestError.message);
+      if (
+        !isRegister &&
+        !isResetRequest &&
+        !isResetConfirm &&
+        requestError.retryAfterSeconds > 0
+      ) {
+        setCooldownUntil(Date.now() + requestError.retryAfterSeconds * 1000);
+      }
     } finally {
       setIsSubmitting(false);
     }
   };
+
+  const cooldownLabel = `${Math.floor(cooldownSeconds / 60)}:${String(
+    cooldownSeconds % 60
+  ).padStart(2, "0")}`;
 
   return (
     <main className="auth-page">
@@ -109,6 +141,11 @@ function AuthForm({ mode }) {
                 : "Sign in to manage your stories."}
         </p>
         {error && <p className="form-error" role="alert">{error}</p>}
+        {cooldownSeconds > 0 && (
+          <p className="form-hint" role="status">
+            Sign in available in {cooldownLabel}.
+          </p>
+        )}
         {notice && (
           <div className="admin-notice" role="status">
             <p>{notice}</p>
@@ -164,7 +201,17 @@ function AuthForm({ mode }) {
           {isRegister && (
             <p className="form-hint">Use at least 12 characters.</p>
           )}
-          <button disabled={isSubmitting || isLoading} type="submit">
+          <button
+            disabled={
+              isSubmitting ||
+              isLoading ||
+              (!isRegister &&
+                !isResetRequest &&
+                !isResetConfirm &&
+                cooldownSeconds > 0)
+            }
+            type="submit"
+          >
             {isSubmitting
               ? "Please wait..."
               : isRegister

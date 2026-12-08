@@ -93,7 +93,12 @@ function normalizeContent(input, base = {}) {
     tags: Array.isArray(base.tags) ? base.tags : [],
     cover: base.cover || "",
   };
-  const source = input && typeof input === "object" ? input : {};
+  const source =
+    input && typeof input.toObject === "function"
+      ? input.toObject()
+      : input && typeof input === "object"
+        ? input
+        : {};
   const stringFields = ["title", "excerpt", "body", "category", "cover"];
 
   for (const field of stringFields) {
@@ -533,9 +538,9 @@ function createPostsRouter({
           return { error: "The current draft revision is no longer publishable. Reload the story and try again.", status: 409 };
         }
         const content = normalizeContent(draft || post.publishedContent || post);
-        if (!content || !content.title || !content.body.trim()) {
-          return { error: "Add a title and body before publishing.", status: 400 };
-        }
+        if (!content) return { error: "Check the post fields and try again.", status: 400 };
+        if (!content.title) return { error: "Add a title before publishing.", status: 400 };
+        if (!content.body.trim()) return { error: "Add story text before publishing.", status: 400 };
 
         post.title = content.title;
         post.excerpt = content.excerpt || excerptFromBody(content.body);

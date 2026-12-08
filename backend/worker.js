@@ -6,9 +6,12 @@ const Blog = require("./models/Blog");
 const PostRevision = require("./models/PostRevision");
 const AuditEvent = require("./models/AuditEvent");
 const Job = require("./models/Job");
+const AgentWorkflow = require("./models/AgentWorkflow");
 const NewsItem = require("./models/NewsItem");
 const Source = require("./models/Source");
 const Story = require("./models/Story");
+const VectorChunk = require("./models/VectorChunk");
+const WorkspaceItem = require("./models/WorkspaceItem");
 const { createWorker } = require("./jobs/worker");
 
 async function startWorker() {
@@ -22,7 +25,19 @@ async function startWorker() {
     connectTimeoutMS: 8000,
   });
   await Promise.all(
-    [AutomationSettings, AuditEvent, Blog, PostRevision, Job, NewsItem, Source, Story].map((model) => model.init())
+    [
+      AutomationSettings,
+      AuditEvent,
+      AgentWorkflow,
+      Blog,
+      PostRevision,
+      Job,
+      NewsItem,
+      Source,
+      Story,
+      VectorChunk,
+      WorkspaceItem,
+    ].map((model) => model.init())
   );
 
   const worker = createWorker();

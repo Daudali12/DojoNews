@@ -1,6 +1,9 @@
 const assert = require("node:assert/strict");
 const { after, before, test } = require("node:test");
 const createApp = require("../app");
+const {
+  getLoginAttemptLimit,
+} = require("../routes/auth");
 const bcrypt = require("bcryptjs");
 
 const users = new Map();
@@ -60,6 +63,19 @@ class FakeUser {
     return users.get(String(id)) || null;
   }
 }
+
+FakeUser.collection = {
+  async updateOne(filter, update) {
+    const user = Array.from(users.values()).find(
+      (candidate) => String(candidate._id) === String(filter._id)
+    );
+    if (!user) return { matchedCount: 0 };
+    for (const field of Object.keys(update.$unset || {})) {
+      delete user[field];
+    }
+    return { matchedCount: 1 };
+  },
+};
 
 function matches(post, query) {
   if (!query || Object.keys(query).length === 0) {
@@ -330,6 +346,59 @@ async function postJson(path, payload, cookie, csrfToken, method = "POST") {
   });
 }
 
+test("login rate limits failures, returns cooldown, and supports a local development unlock", async () => {
+  users.clear();
+  assert.equal(getLoginAttemptLimit("production"), 5);
+  assert.equal(getLoginAttemptLimit("development"), 100);
+
+  const user = await FakeUser.create({
+    email: "unlock@example.com",
+    passwordHash: "unused",
+  });
+  user.loginAttempts = 6;
+  user.lockUntil = new Date();
+
+  const csrf = await getCsrf();
+  let limitedResponse;
+  for (let attempt = 0; attempt <= getLoginAttemptLimit(); attempt += 1) {
+    limitedResponse = await postJson(
+      "/api/auth/login",
+      { email: "missing@example.com", password: "incorrect" },
+      csrf.cookie,
+      csrf.token
+    );
+    if (limitedResponse.status === 429) break;
+    assert.equal(limitedResponse.status, 401);
+  }
+
+  assert.equal(limitedResponse.status, 429);
+  const limitedResult = await limitedResponse.json();
+  assert.equal(limitedResult.error, "Too many attempts. Try again later.");
+  assert.ok(limitedResult.retryAfterSeconds > 0);
+  assert.equal(
+    limitedResponse.headers.get("retry-after"),
+    String(limitedResult.retryAfterSeconds)
+  );
+
+  const unlockResponse = await postJson(
+    "/api/auth/dev/unlock-login",
+    { email: user.email },
+    csrf.cookie,
+    csrf.token
+  );
+  assert.equal(unlockResponse.status, 200);
+  assert.equal(user.loginAttempts, undefined);
+  assert.equal(user.lockUntil, undefined);
+
+  const loginAfterUnlock = await postJson(
+    "/api/auth/login",
+    { email: "missing@example.com", password: "incorrect" },
+    csrf.cookie,
+    csrf.token
+  );
+  assert.equal(loginAfterUnlock.status, 401);
+});
+
 test("signup assigns writer role, protects the session, and allows sign-out", async () => {
   users.clear();
   let { token, cookie } = await getCsrf();
@@ -554,6 +623,39 @@ test("writers can save private drafts, publish, revise, and unpublish their post
     otherWriterSession.token
   );
   assert.equal(duplicateRunResponse.status, 409);
+
+  const emptyBodyResponse = await postJson(
+    `/api/dashboard/posts/${draft.id}`,
+    { body: "" },
+    cookie,
+    token,
+    "PATCH"
+  );
+  assert.equal(emptyBodyResponse.status, 200);
+
+  const missingBodyPublishResponse = await postJson(
+    `/api/dashboard/posts/${draft.id}/publish`,
+    {},
+    cookie,
+    token
+  );
+  assert.equal(missingBodyPublishResponse.status, 400);
+  assert.equal((await missingBodyPublishResponse.json()).error, "Add story text before publishing.");
+
+  const restoreBodyResponse = await postJson(
+    `/api/dashboard/posts/${draft.id}`,
+    { body: "A private draft body." },
+    cookie,
+    token,
+    "PATCH"
+  );
+  assert.equal(restoreBodyResponse.status, 200);
+
+  const draftRevisionId = posts.get(draft.id).draftRevisionId;
+  const savedRevision = revisions.get(draftRevisionId);
+  const mongooseLikeRevision = Object.create(savedRevision);
+  mongooseLikeRevision.toObject = () => ({ ...savedRevision });
+  revisions.set(draftRevisionId, mongooseLikeRevision);
 
   const publishResponse = await postJson(
     `/api/dashboard/posts/${draft.id}/publish`,

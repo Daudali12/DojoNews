@@ -26,6 +26,12 @@ const BlogList = ({ blogs, title }) => {
               state={{ backTo }}
               to={`/blogs/${encodeURIComponent(blog.slug || blog.id)}`}
             >
+              {blog.cover && (
+                <div className="story-cover story-card-cover">
+                  <img src={blog.cover} alt="" />
+                  <h3 className="story-cover-title">{blog.title}</h3>
+                </div>
+              )}
               <p className="blog-author">Written by {blog.author}</p>
               {blog.aiGenerated && (
                 <div className="ai-article-meta">
@@ -37,7 +43,7 @@ const BlogList = ({ blogs, title }) => {
                   )}
                 </div>
               )}
-              <h3>{blog.title}</h3>
+              {!blog.cover && <h3>{blog.title}</h3>}
               {blog.category && <p className="post-category">{blog.category}</p>}
               {summary && <p className="blog-excerpt">{summary}</p>}
               <span className="blog-read-more">Read story &rarr;</span>

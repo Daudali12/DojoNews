@@ -4,13 +4,13 @@ const jobSchema = new mongoose.Schema(
   {
     type: {
       type: String,
-      enum: ["ingest-source", "generate-post"],
+      enum: ["ingest-source", "generate-post", "agent-workflow"],
       required: true,
       index: true,
     },
     stage: {
       type: String,
-      enum: ["queued", "fetch", "normalize", "select", "draft", "validate", "publish"],
+      enum: ["queued", "fetch", "normalize", "select", "draft", "validate", "publish", "agent-plan", "agent-execute"],
       default: "queued",
     },
     idempotencyKey: {
@@ -23,6 +23,10 @@ const jobSchema = new mongoose.Schema(
       type: mongoose.Schema.Types.ObjectId,
       default: null,
       index: true,
+    },
+    payload: {
+      type: mongoose.Schema.Types.Mixed,
+      default: {},
     },
     status: {
       type: String,

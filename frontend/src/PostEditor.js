@@ -290,7 +290,17 @@ function PostEditor() {
         },
       });
     } catch (requestError) {
-      setError(requestError.message);
+      const missingField = {
+        "Add a title before publishing.": "title",
+        "Add story text before publishing.": "body",
+      }[requestError.message];
+      if (missingField) {
+        setError("");
+        setFieldErrors({ [missingField]: requestError.message });
+        document.getElementById(`post-${missingField}`)?.focus();
+      } else {
+        setError(requestError.message);
+      }
     } finally {
       setIsSaving(false);
     }
@@ -451,7 +461,7 @@ function PostEditor() {
           />
           {isUploadingCover && <p role="status">Uploading cover…</p>}
 
-          <label htmlFor="post-body">Story</label>
+          <label htmlFor="post-body">Story (required to publish)</label>
           <textarea
             aria-describedby={fieldErrors.body ? "post-body-error" : undefined}
             aria-invalid={Boolean(fieldErrors.body)}
