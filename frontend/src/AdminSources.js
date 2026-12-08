@@ -501,16 +501,19 @@ function AdminSources() {
     }));
   };
 
+  const attentionJobCount =
+    (metrics?.failedJobs || 0) + (metrics?.quotaBlockedJobs || 0);
+  const attentionJobLabel = `${attentionJobCount} job${attentionJobCount === 1 ? "" : "s"} ${
+    attentionJobCount === 1 ? "needs" : "need"
+  } attention`;
+
   const tabs = [
     { id: "overview", label: "Overview & Automation" },
     { id: "posts", label: `Posts (${adminPostTotal})` },
     { id: "sources", label: `Sources (${sources.length})` },
     {
       id: "jobs",
-      label:
-        metrics?.failedJobs || metrics?.quotaBlockedJobs
-          ? `Jobs (${(metrics.failedJobs || 0) + (metrics.quotaBlockedJobs || 0)} attention)`
-          : "Jobs",
+      label: attentionJobCount ? `Jobs (${attentionJobCount} attention)` : "Jobs",
     },
     { id: "accounts", label: `Accounts (${accounts.length})` },
     { id: "audit", label: "Audit Log" },
@@ -525,6 +528,27 @@ function AdminSources() {
           <p>Manage automatic publishing, review posts, configure sources, and monitor pipeline runs.</p>
         </div>
         <div className="admin-header-pill">
+          <button
+            aria-label={`Job notifications: ${attentionJobCount ? attentionJobLabel : "no jobs need attention"}`}
+            className="admin-notification-button"
+            onClick={() => {
+              setActiveTab("jobs");
+              setJobStatusFilter("");
+              setJobsPage(1);
+            }}
+            title="Job notifications"
+            type="button"
+          >
+            <svg aria-hidden="true" focusable="false" viewBox="0 0 24 24">
+              <path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" />
+              <path d="M10 21h4" />
+            </svg>
+            {attentionJobCount > 0 && (
+              <span aria-hidden="true" className="admin-notification-count">
+                {attentionJobCount}
+              </span>
+            )}
+          </button>
           <span className={`post-status post-status-${automation.enabled ? "published" : "draft"}`}>
             Automation {automation.enabled ? "active" : "paused"}
           </span>

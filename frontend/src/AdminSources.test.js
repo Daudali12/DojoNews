@@ -130,6 +130,11 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
   expect(
     await screen.findByRole("button", { name: "Jobs (1 attention)" })
   ).toBeInTheDocument();
+  expect(
+    screen.getByRole("button", {
+      name: "Job notifications: 1 job needs attention",
+    })
+  ).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: /^Jobs/i }));
   expect(await screen.findByText("Stage: validate")).toBeInTheDocument();
@@ -144,6 +149,24 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
 
   fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
   expect(await screen.findByText(/was unpublished and moved to draft/i)).toBeInTheDocument();
+});
+
+test("notification bell opens the jobs panel", async () => {
+  mockAdminFetch();
+  render(
+    <MemoryRouter>
+      <AdminSources />
+    </MemoryRouter>
+  );
+
+  fireEvent.click(
+    await screen.findByRole("button", {
+      name: "Job notifications: 1 job needs attention",
+    })
+  );
+  expect(
+    screen.getByRole("heading", { name: "Recent automation and ingestion jobs" })
+  ).toBeInTheDocument();
 });
 
 test("alerts for failed jobs that already exist when the admin page opens", async () => {
