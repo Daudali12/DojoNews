@@ -1,4 +1,5 @@
 import "@testing-library/jest-dom";
+import { act } from "react";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AdminSources from "./AdminSources";
@@ -25,27 +26,32 @@ function mockAdminFetch(overrides = {}) {
       return { ok: true, json: async () => overrides.sources || [] };
     }
     if (target.includes("/api/admin/jobs")) {
+      const status = new URL(target).searchParams.get("status");
+      const defaultJobs = overrides.jobs || [
+        {
+          id: "job-1",
+          type: "generate-post",
+          stage: "validate",
+          targetName: "AI chip update",
+          status: "failed",
+          attemptCount: 1,
+          maxAttempts: 5,
+          totalAttemptCount: 1,
+          manualRetryCount: 0,
+          runAt: "2026-12-07T09:00:00Z",
+          lastError: "Draft validation failed: unsupported claim.",
+        },
+      ];
+      const jobs = status
+        ? overrides.jobsByStatus?.[status] || []
+        : defaultJobs;
       return {
         ok: true,
         json: async () => ({
-          jobs: overrides.jobs || [
-            {
-              id: "job-1",
-              type: "generate-post",
-              stage: "validate",
-              targetName: "AI chip update",
-              status: "failed",
-              attemptCount: 1,
-              maxAttempts: 5,
-              totalAttemptCount: 1,
-              manualRetryCount: 0,
-              runAt: "2026-12-07T09:00:00Z",
-              lastError: "Draft validation failed: unsupported claim.",
-            },
-          ],
+          jobs,
           page: 1,
           pages: 1,
-          total: 1,
+          total: jobs.length,
         }),
       };
     }
@@ -121,9 +127,11 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
     </MemoryRouter>
   );
 
-  expect(await screen.findByText("Automatic publishing")).toBeInTheDocument();
+  expect(
+    await screen.findByRole("button", { name: "Jobs (1 attention)" })
+  ).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole("button", { name: /Jobs/i }));
+  fireEvent.click(screen.getByRole("button", { name: /^Jobs/i }));
   expect(await screen.findByText("Stage: validate")).toBeInTheDocument();
   expect(screen.getByText("AI chip update")).toBeInTheDocument();
 
@@ -136,6 +144,52 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
 
   fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
   expect(await screen.findByText(/was unpublished and moved to draft/i)).toBeInTheDocument();
+});
+
+test("alerts when a new failed job appears while the admin page is open", async () => {
+  jest.useFakeTimers();
+  try {
+    const jobsByStatus = { failed: [], "quota-blocked": [] };
+    mockAdminFetch({ jobs: [], jobsByStatus });
+    render(
+      <MemoryRouter>
+        <AdminSources />
+      </MemoryRouter>
+    );
+
+    await act(async () => {
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+    expect(
+      screen.getByRole("button", { name: "Jobs (1 attention)" })
+    ).toBeInTheDocument();
+    expect(screen.queryByText(/Automation needs attention/)).not.toBeInTheDocument();
+
+    jobsByStatus.failed.push({
+      id: "job-new",
+      type: "generate-post",
+      status: "failed",
+      targetName: "New story draft",
+    });
+    jobsByStatus["quota-blocked"].push({
+      id: "job-quota",
+      type: "generate-post",
+      status: "quota-blocked",
+      targetName: "Quota-limited story",
+    });
+
+    await act(async () => {
+      jest.advanceTimersByTime(30000);
+      for (let i = 0; i < 10; i += 1) await Promise.resolve();
+    });
+
+    expect(screen.getByRole("alert")).toHaveTextContent("2 jobs failed or were blocked by quota");
+    expect(screen.getByRole("alert")).toHaveTextContent("New story draft, Quota-limited story");
+    fireEvent.click(screen.getByRole("button", { name: "View jobs" }));
+    expect(screen.getByRole("heading", { name: "Recent automation and ingestion jobs" })).toBeInTheDocument();
+  } finally {
+    jest.useRealTimers();
+  }
 });
 
 test("shows Pakistan local time and saves the equivalent UTC schedule", async () => {

@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import ArticleView from "./ArticleView";
 import { adminUrl, apiFetch } from "./api";
 import { useAuth } from "./AuthContext";
@@ -50,6 +50,8 @@ async function readResponse(response) {
   return result;
 }
 
+const jobAlertPollIntervalMs = 30000;
+
 function AdminSources() {
   const { csrfToken } = useAuth();
   const [activeTab, setActiveTab] = useState("overview");
@@ -83,6 +85,8 @@ function AdminSources() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [metrics, setMetrics] = useState(null);
+  const [jobAlert, setJobAlert] = useState([]);
+  const knownJobAlertStatuses = useRef(null);
 
   const loadData = useCallback(async () => {
     const jobsParams = new URLSearchParams({ limit: "10", page: String(jobsPage) });
@@ -162,6 +166,55 @@ function AdminSources() {
       active = false;
     };
   }, [loadData]);
+
+  useEffect(() => {
+    let active = true;
+    let polling = false;
+    const pollFailedJobs = async () => {
+      if (polling) return;
+      polling = true;
+      try {
+        const [failedResponse, quotaBlockedResponse] = await Promise.all([
+          apiFetch(adminUrl("/jobs?status=failed&limit=50&page=1")),
+          apiFetch(adminUrl("/jobs?status=quota-blocked&limit=50&page=1")),
+        ]);
+        const [failedData, quotaBlockedData] = await Promise.all([
+          readResponse(failedResponse),
+          readResponse(quotaBlockedResponse),
+        ]);
+        if (!active) return;
+
+        const attentionJobs = [
+          ...(failedData.jobs || []),
+          ...(quotaBlockedData.jobs || []),
+        ];
+        const currentStatuses = new Map(
+          attentionJobs.map((job) => [job.id, job.status])
+        );
+        const previousStatuses = knownJobAlertStatuses.current;
+        if (previousStatuses !== null) {
+          const newlyFailedJobs = attentionJobs.filter(
+            (job) => previousStatuses.get(job.id) !== job.status
+          );
+          if (newlyFailedJobs.length) setJobAlert(newlyFailedJobs);
+        }
+        knownJobAlertStatuses.current = currentStatuses;
+      } catch (requestError) {
+        if (active) setError(requestError.message);
+      } finally {
+        polling = false;
+      }
+    };
+
+    pollFailedJobs();
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === "visible") pollFailedJobs();
+    }, jobAlertPollIntervalMs);
+    return () => {
+      active = false;
+      window.clearInterval(intervalId);
+    };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -452,7 +505,10 @@ function AdminSources() {
     { id: "sources", label: `Sources (${sources.length})` },
     {
       id: "jobs",
-      label: metrics?.failedJobs ? `Jobs (${metrics.failedJobs} attention)` : "Jobs",
+      label:
+        metrics?.failedJobs || metrics?.quotaBlockedJobs
+          ? `Jobs (${(metrics.failedJobs || 0) + (metrics.quotaBlockedJobs || 0)} attention)`
+          : "Jobs",
     },
     { id: "accounts", label: `Accounts (${accounts.length})` },
     { id: "audit", label: "Audit Log" },
@@ -489,6 +545,39 @@ function AdminSources() {
 
       {error && <p className="form-error" role="alert">{error}</p>}
       {notice && <p className="admin-notice" role="status">{notice}</p>}
+      {jobAlert.length > 0 && (
+        <div className="admin-job-alert" role="alert">
+          <p>
+            <strong>Automation needs attention.</strong>{" "}
+            {jobAlert.length} job{jobAlert.length === 1 ? "" : "s"} failed or were
+            blocked by quota:{" "}
+            {jobAlert
+              .slice(0, 3)
+              .map((job) => job.targetName || job.type)
+              .join(", ")}
+            {jobAlert.length > 3 ? ` and ${jobAlert.length - 3} more.` : "."}
+          </p>
+          <div className="admin-job-alert-actions">
+            <button
+              onClick={() => {
+                setActiveTab("jobs");
+                setJobStatusFilter("");
+                setJobsPage(1);
+              }}
+              type="button"
+            >
+              View jobs
+            </button>
+            <button
+              aria-label="Dismiss job alert"
+              onClick={() => setJobAlert([])}
+              type="button"
+            >
+              Dismiss
+            </button>
+          </div>
+        </div>
+      )}
 
       {activeTab === "overview" && (
         <>
