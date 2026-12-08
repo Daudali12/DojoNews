@@ -80,13 +80,25 @@ async function enqueueDueSourceJobs({
     }
 
     const intervalMs = source.pollingIntervalMinutes * 60 * 1000;
-    if (source.lastFetchAt && now.getTime() - source.lastFetchAt.getTime() < intervalMs) {
-      continue;
-    }
-
     const dailySchedule = source.pollingIntervalMinutes >= 1440;
     if (dailySchedule && now < scheduledAt) {
       continue;
+    }
+    if (dailySchedule) {
+      if (source.lastFetchAt && source.lastFetchAt >= scheduledAt) {
+        continue;
+      }
+      if (
+        source.pollingIntervalMinutes > 1440 &&
+        source.lastFetchAt &&
+        now.getTime() - source.lastFetchAt.getTime() < intervalMs
+      ) {
+        continue;
+      }
+    } else {
+      if (source.lastFetchAt && now.getTime() - source.lastFetchAt.getTime() < intervalMs) {
+        continue;
+      }
     }
 
     const runAt = dailySchedule ? scheduledAt : now;

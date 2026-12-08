@@ -383,7 +383,7 @@ function createAdminRouter({
       (typeof req.body.dailyRunTimeUtc !== "string" ||
         !/^([01]\d|2[0-3]):[0-5]\d$/.test(req.body.dailyRunTimeUtc))
     ) {
-      return res.status(400).json({ error: "Run time must use 24-hour HH:mm UTC format." });
+      return res.status(400).json({ error: "Time must use 24-hour HH:mm format." });
     }
     const settings = await SettingsModel.findOneAndUpdate(
       { _id: "global" },

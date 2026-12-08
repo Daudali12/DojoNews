@@ -557,6 +557,47 @@ test("daily source jobs enqueue once and leases make retries durable", async () 
   );
 });
 
+test("daily sources still run at schedule after an earlier same-day fetch", async () => {
+  await FakeJobModel.reset();
+  const scheduledAt = new Date("2026-12-03T14:06:00.000Z");
+  const source = {
+    _id: "source-checked-earlier",
+    enabled: true,
+    pollingIntervalMinutes: 1440,
+    lastFetchAt: new Date("2026-12-03T09:01:00.000Z"),
+  };
+  const SettingsModel = {
+    findOneAndUpdate: async () => ({ enabled: true, dailyRunTimeUtc: "14:06" }),
+  };
+  assert.equal(
+    await enqueueDueSourceJobs({
+      SourceModel: { find: async () => [source] },
+      JobModel: FakeJobModel,
+      SettingsModel,
+      now: scheduledAt,
+    }),
+    1
+  );
+  const queued = FakeJobModel.records.get("daily:source-checked-earlier:2026-12-03");
+  assert.equal(queued.runAt.getTime(), scheduledAt.getTime());
+
+  await FakeJobModel.reset();
+  const sourceFetchedAfterSchedule = {
+    ...source,
+    _id: "source-fetched-after-schedule",
+    lastFetchAt: new Date("2026-12-03T14:10:00.000Z"),
+  };
+  assert.equal(
+    await enqueueDueSourceJobs({
+      SourceModel: { find: async () => [sourceFetchedAfterSchedule] },
+      JobModel: FakeJobModel,
+      SettingsModel,
+      now: new Date("2026-12-03T14:15:00.000Z"),
+    }),
+    0
+  );
+});
+
 test("fresh automation settings stay paused until the release gate is enabled", async () => {
   await FakeJobModel.reset();
   let sourcePolls = 0;
