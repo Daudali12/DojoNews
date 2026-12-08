@@ -146,6 +146,31 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
   expect(await screen.findByText(/was unpublished and moved to draft/i)).toBeInTheDocument();
 });
 
+test("alerts for failed jobs that already exist when the admin page opens", async () => {
+  mockAdminFetch({
+    jobs: [],
+    jobsByStatus: {
+      failed: [
+        {
+          id: "job-existing",
+          type: "generate-post",
+          status: "failed",
+          targetName: "Existing failed story",
+        },
+      ],
+      "quota-blocked": [],
+    },
+  });
+  render(
+    <MemoryRouter>
+      <AdminSources />
+    </MemoryRouter>
+  );
+
+  expect(await screen.findByText(/Automation needs attention/)).toBeInTheDocument();
+  expect(screen.getByRole("alert")).toHaveTextContent("Existing failed story");
+});
+
 test("alerts when a new failed job appears while the admin page is open", async () => {
   jest.useFakeTimers();
   try {

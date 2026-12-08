@@ -192,7 +192,9 @@ function AdminSources() {
           attentionJobs.map((job) => [job.id, job.status])
         );
         const previousStatuses = knownJobAlertStatuses.current;
-        if (previousStatuses !== null) {
+        if (previousStatuses === null) {
+          if (attentionJobs.length) setJobAlert(attentionJobs);
+        } else {
           const newlyFailedJobs = attentionJobs.filter(
             (job) => previousStatuses.get(job.id) !== job.status
           );
