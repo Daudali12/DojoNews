@@ -721,6 +721,73 @@ test("paused automation skips enqueueing and claiming generate-post jobs", async
   assert.equal(FakeJobModel.records.get("generate:story-1").attemptCount, 0);
 });
 
+test("candidate generation waits until the configured daily run time", async () => {
+  await FakeJobModel.reset();
+  const { enqueueCandidateStoryJobs } = require("../jobs/queue");
+  const SettingsModel = {
+    findOneAndUpdate: async () => ({ enabled: true, dailyRunTimeUtc: "09:00" }),
+  };
+  const now = new Date("2026-12-03T08:59:00.000Z");
+  const StoryModel = {
+    find: () => ({
+      sort: async () => [{ _id: "story-scheduled", freshnessAt: now, selectionStatus: "candidate" }],
+    }),
+  };
+
+  assert.equal(
+    await enqueueCandidateStoryJobs({
+      JobModel: FakeJobModel,
+      StoryModel,
+      SettingsModel,
+      now,
+    }),
+    0
+  );
+  assert.equal(FakeJobModel.records.size, 0);
+  assert.equal(
+    await enqueueCandidateStoryJobs({
+      JobModel: FakeJobModel,
+      StoryModel,
+      SettingsModel,
+      now: new Date("2026-12-03T09:00:00.000Z"),
+    }),
+    1
+  );
+});
+
+test("saved daily run time takes precedence over the environment default", async () => {
+  await FakeJobModel.reset();
+  const previousRunTime = process.env.DAILY_RUN_TIME_UTC;
+  process.env.DAILY_RUN_TIME_UTC = "12:00";
+  try {
+    const enqueued = await enqueueDueSourceJobs({
+      SourceModel: {
+        find: async () => [
+          {
+            _id: "source-admin-schedule",
+            enabled: true,
+            pollingIntervalMinutes: 1440,
+            lastFetchAt: null,
+          },
+        ],
+      },
+      JobModel: FakeJobModel,
+      SettingsModel: {
+        findOneAndUpdate: async () => ({ enabled: true, dailyRunTimeUtc: "09:00" }),
+      },
+      now: new Date("2026-12-03T09:00:00.000Z"),
+    });
+
+    assert.equal(enqueued, 1);
+  } finally {
+    if (previousRunTime === undefined) {
+      delete process.env.DAILY_RUN_TIME_UTC;
+    } else {
+      process.env.DAILY_RUN_TIME_UTC = previousRunTime;
+    }
+  }
+});
+
 test("classifyCategory resolves dominant category on multi-topic items", () => {
   const { classifyCategory } = require("../ingestion/normalization");
   assert.equal(

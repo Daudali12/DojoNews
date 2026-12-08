@@ -21,11 +21,15 @@ function utcDateKey(date) {
 }
 
 function configuredRunTimeUtc(settings) {
-  const runTime = process.env.DAILY_RUN_TIME_UTC || settings.dailyRunTimeUtc || "09:00";
+  const runTime = settings.dailyRunTimeUtc || process.env.DAILY_RUN_TIME_UTC || "09:00";
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(runTime)) {
     throw new Error("DAILY_RUN_TIME_UTC must use 24-hour HH:mm UTC format.");
   }
   return runTime;
+}
+
+function defaultRunTimeUtc() {
+  return process.env.DAILY_RUN_TIME_UTC || "09:00";
 }
 
 async function ensureDefaultGdeltSource(SourceModel) {
@@ -55,7 +59,7 @@ async function enqueueDueSourceJobs({
 }) {
   const settings = await SettingsModel.findOneAndUpdate(
     { _id: "global" },
-    { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
+    { $setOnInsert: { dailyRunTimeUtc: defaultRunTimeUtc(), enabled: false } },
     { upsert: true, new: true, setDefaultsOnInsert: true }
   );
   if (!settings.enabled) {
@@ -174,10 +178,13 @@ async function enqueueCandidateStoryJobs({
   if (SettingsModel) {
     const settings = await SettingsModel.findOneAndUpdate(
       { _id: "global" },
-      { $setOnInsert: { dailyRunTimeUtc: "09:00", enabled: false } },
+      { $setOnInsert: { dailyRunTimeUtc: defaultRunTimeUtc(), enabled: false } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
     if (!settings.enabled) {
+      return 0;
+    }
+    if (now < scheduledAtUtc(now, configuredRunTimeUtc(settings))) {
       return 0;
     }
   }

@@ -1,5 +1,5 @@
 import "@testing-library/jest-dom";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router-dom";
 import AdminSources from "./AdminSources";
 
@@ -50,9 +50,14 @@ function mockAdminFetch(overrides = {}) {
       };
     }
     if (target.includes("/api/admin/automation")) {
+      if (options.method === "PATCH") {
+        overrides.onAutomationPatch?.(JSON.parse(options.body));
+        return { ok: true, json: async () => ({}) };
+      }
       return {
         ok: true,
-        json: async () => ({ enabled: false, dailyRunTimeUtc: "09:00" }),
+        json: async () =>
+          overrides.automation || { enabled: false, dailyRunTimeUtc: "09:00" },
       };
     }
     if (target.includes("/api/admin/posts")) {
@@ -131,5 +136,34 @@ test("switches admin tabs, shows job stage, and explains unpublish before confir
 
   fireEvent.click(screen.getByRole("button", { name: "Confirm unpublish" }));
   expect(await screen.findByText(/was unpublished and moved to draft/i)).toBeInTheDocument();
+});
+
+test("shows Pakistan local time and saves the equivalent UTC schedule", async () => {
+  const updates = [];
+  mockAdminFetch({
+    automation: { enabled: true, dailyRunTimeUtc: "13:32" },
+    onAutomationPatch: (payload) => updates.push(payload),
+  });
+  render(
+    <MemoryRouter>
+      <AdminSources />
+    </MemoryRouter>
+  );
+
+  const timeInput = await screen.findByLabelText("Daily run time (Pakistan time)");
+  await waitFor(() => expect(timeInput).toHaveValue("18:32"));
+
+  fireEvent.change(timeInput, { target: { value: "02:15" } });
+  fireEvent.blur(timeInput);
+  await waitFor(() => {
+    expect(updates).toContainEqual({ dailyRunTimeUtc: "21:15" });
+  });
+
+  fireEvent.change(timeInput, { target: { value: "19:45" } });
+  fireEvent.blur(timeInput);
+
+  await waitFor(() => {
+    expect(updates).toContainEqual({ dailyRunTimeUtc: "14:45" });
+  });
 });
 

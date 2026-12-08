@@ -19,6 +19,22 @@ const emptyForm = {
   maxItemsPerPoll: 100,
 };
 
+function convertClockTime(value, offsetMinutes) {
+  const [hours, minutes] = value.split(":").map(Number);
+  const totalMinutes = (hours * 60 + minutes + offsetMinutes + 1440) % 1440;
+  const localHours = Math.floor(totalMinutes / 60);
+  const localMinutes = totalMinutes % 60;
+  return `${String(localHours).padStart(2, "0")}:${String(localMinutes).padStart(2, "0")}`;
+}
+
+function utcToPakistanTime(value) {
+  return convertClockTime(value, 5 * 60);
+}
+
+function pakistanTimeToUtc(value) {
+  return convertClockTime(value, -5 * 60);
+}
+
 function parseTags(value) {
   return String(value || "")
     .split(",")
@@ -479,7 +495,7 @@ function AdminSources() {
           <section aria-labelledby="automation-title" className="admin-panel">
             <h2 id="automation-title">Automatic publishing</h2>
             <p className="panel-subtitle">
-              When enabled, the worker polls configured sources and publishes validated AI articles from the rolling 24-hour window.
+              When enabled, the worker starts its daily source check at the selected Pakistan time. It only publishes fresh AI stories that pass validation.
             </p>
             <div className="automation-controls">
               <label className="admin-category-option admin-toggle-row">
@@ -496,24 +512,28 @@ function AdminSources() {
                 Enable automated drafts and publishing
               </label>
               <div className="automation-time-field">
-                <label htmlFor="automation-time">Daily run time (UTC)</label>
+                <label htmlFor="automation-time">Daily run time (Pakistan time)</label>
                 <input
                   id="automation-time"
-                  onChange={(event) =>
-                    setAutomation((current) => ({
-                      ...current,
-                      dailyRunTimeUtc: event.target.value,
-                    }))
-                  }
+                  onChange={(event) => {
+                    if (/^([01]\d|2[0-3]):[0-5]\d$/.test(event.target.value)) {
+                      setAutomation((current) => ({
+                        ...current,
+                        dailyRunTimeUtc: pakistanTimeToUtc(event.target.value),
+                      }));
+                    }
+                  }}
                   onBlur={() =>
                     updateAutomation(
                       { dailyRunTimeUtc: automation.dailyRunTimeUtc },
                       "Automation run time updated."
                     )
                   }
-                  pattern="([01][0-9]|2[0-3]):[0-5][0-9]"
-                  value={automation.dailyRunTimeUtc}
+                  step="60"
+                  type="time"
+                  value={utcToPakistanTime(automation.dailyRunTimeUtc)}
                 />
+                <small>Saved and scheduled internally as UTC.</small>
               </div>
             </div>
           </section>
