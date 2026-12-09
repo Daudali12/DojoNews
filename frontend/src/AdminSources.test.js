@@ -256,13 +256,16 @@ test("shows Pakistan local time and saves the equivalent UTC schedule", async ()
   await waitFor(() => expect(timeInput).toHaveValue("18:32"));
 
   fireEvent.change(timeInput, { target: { value: "02:15" } });
-  fireEvent.blur(timeInput);
+  fireEvent.click(screen.getByRole("button", { name: /Save schedule/ }));
   await waitFor(() => {
     expect(updates).toContainEqual({ dailyRunTimeUtc: "21:15" });
   });
+  await waitFor(() => {
+    expect(screen.getByRole("button", { name: /Save schedule|Saved/ })).not.toBeDisabled();
+  });
 
   fireEvent.change(timeInput, { target: { value: "19:45" } });
-  fireEvent.blur(timeInput);
+  fireEvent.click(screen.getByRole("button", { name: /Save schedule|Saved/ }));
 
   await waitFor(() => {
     expect(updates).toContainEqual({ dailyRunTimeUtc: "14:45" });

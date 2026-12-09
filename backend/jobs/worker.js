@@ -138,7 +138,14 @@ function createWorker({
         throw new Error(`Unsupported job type: ${job.type}`);
       }
     } catch (error) {
-      logger.error(`Job ${job._id} failed: ${error.message}`);
+      const errorMessage = String(error.message || error);
+      const errorStatus = error.status || null;
+      const isQuota = errorStatus === 429;
+      logger.error(
+        `Job ${job._id} failed: ${errorMessage}${isQuota ? " [QUOTA/429]" : ""}${
+          errorStatus ? ` (HTTP ${errorStatus})` : ""
+        }`
+      );
       if (job.type === "ingest-source") {
         error.stage = error.stage || "fetch";
         await SourceModel.updateOne(
@@ -147,7 +154,7 @@ function createWorker({
             $set: {
               lastFetchAt: new Date(),
               lastFetchStatus: "failed",
-              lastFetchError: String(error.message || error).slice(0, 500),
+              lastFetchError: errorMessage.slice(0, 500),
             },
             $inc: { consecutiveFetchFailures: 1 },
           }
@@ -161,22 +168,29 @@ function createWorker({
         if (workflow && !["completed", "cancelled"].includes(workflow.status)) {
           if (status === "queued") {
             workflow.status = job.payload?.phase === "execute" ? "executing" : "queued";
-            workflow.error = "";
+            workflow.error = errorMessage.slice(0, 1000);
             await workflow.save();
             await appendWorkflowEvent(workflow, "workflow.retrying", {
               attempt: job.attemptCount,
+              error: errorMessage,
+              retryable: error.retryable === true,
+              quota: isQuota,
             });
           } else {
             workflow.status = "failed";
-            workflow.error = String(error.message || error).slice(0, 1000);
+            workflow.error = errorMessage.slice(0, 1000);
             await workflow.save();
             await appendWorkflowEvent(workflow, "workflow.failed", {
               error: workflow.error,
+              quota: isQuota,
+              httpStatus: errorStatus,
             });
           }
         }
       }
-      logger.info(`Job ${job._id} is ${status}.`);
+      logger.info(
+        `Job ${job._id} is ${status}.${isQuota ? " Provider quota may be exhausted." : ""}`
+      );
       return true;
     } finally {
       if (leaseTimer) {
@@ -198,6 +212,7 @@ function createWorker({
         const recoverable = await AgentWorkflowModel.find({
           status: { $in: ["queued", "executing"] },
         }).sort({ createdAt: 1 }).limit(50);
+        let recovered = 0;
         for (const workflow of recoverable) {
           const phase = workflow.status === "queued" ? "plan" : "execute";
           const actionIds = phase === "execute"
@@ -205,13 +220,19 @@ function createWorker({
               .filter((action) => action.status === "approved")
               .map((action) => action.id)
             : [];
-          await enqueueAgentWorkflowJob({
+          const job = await enqueueAgentWorkflowJob({
             JobModel,
             workflowId: workflow._id,
             phase,
             actionIds,
             now,
           });
+          if (job) recovered += 1;
+        }
+        if (recovered) {
+          logger.info(
+            `Recovered ${recovered} agent-workflow job(s) for pending workflows.`
+          );
         }
       }
       const settings = await SettingsModel.findOneAndUpdate(

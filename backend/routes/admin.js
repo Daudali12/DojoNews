@@ -3,6 +3,9 @@ const mongoose = require("mongoose");
 const { requireAuth, requireAdmin, requireCsrf } = require("../auth");
 const {
   enqueueManualSourceJob,
+  enqueueDueSourceJobs,
+  enqueueCandidateStoryJobs,
+  nextScheduledRun,
 } = require("../jobs/queue");
 const Source = require("../models/Source");
 const Job = require("../models/Job");
@@ -360,10 +363,13 @@ function createAdminRouter({
       { $setOnInsert: { enabled: false, dailyRunTimeUtc: "09:00" } },
       { upsert: true, new: true, setDefaultsOnInsert: true }
     );
+    const next = nextScheduledRun(settings);
     return res.json({
       enabled: settings.enabled,
       dailyRunTimeUtc: settings.dailyRunTimeUtc,
       updatedAt: settings.updatedAt,
+      nextRunUtc: next.nextUtc,
+      nextRunPkt: next.nextPkt,
     });
   });
 
@@ -397,10 +403,63 @@ function createAdminRouter({
       targetId: "global",
       state: req.body,
     });
+    const next = nextScheduledRun(settings);
     return res.json({
       enabled: settings.enabled,
       dailyRunTimeUtc: settings.dailyRunTimeUtc,
       updatedAt: settings.updatedAt,
+      nextRunUtc: next.nextUtc,
+      nextRunPkt: next.nextPkt,
+    });
+  });
+
+  router.get("/automation/next-run", async (req, res) => {
+    const settings = await SettingsModel.findOne({ _id: "global" });
+    if (!settings) {
+      return res.status(404).json({ error: "Automation settings not found." });
+    }
+    const next = nextScheduledRun(settings);
+    return res.json({
+      enabled: settings.enabled,
+      dailyRunTimeUtc: settings.dailyRunTimeUtc,
+      nextRunUtc: next.nextUtc,
+      nextRunPkt: next.nextPkt,
+    });
+  });
+
+  router.post("/automation/run-now", requireCsrf, async (req, res) => {
+    const settings = await SettingsModel.findOne({ _id: "global" });
+    if (!settings || !settings.enabled) {
+      return res.status(409).json({
+        error: "Automation is paused. Enable automatic publishing before running the pipeline.",
+      });
+    }
+    const now = new Date();
+    const sourceJobs = await enqueueDueSourceJobs({
+      SourceModel,
+      JobModel,
+      SettingsModel,
+      now,
+      forceReschedule: true,
+    });
+    const candidateJobs = await enqueueCandidateStoryJobs({
+      JobModel,
+      StoryModel,
+      SettingsModel,
+      now,
+    });
+    await AuditEventModel.create({
+      actor: req.user._id.toString(),
+      action: "automation.run-now",
+      targetType: "automation",
+      targetId: "global",
+      state: { sourceJobsEnqueued: sourceJobs, candidateJobsEnqueued: candidateJobs },
+    });
+    return res.json({
+      message: "Pipeline triggered manually.",
+      sourceJobsEnqueued: sourceJobs,
+      candidateJobsEnqueued: candidateJobs,
+      triggeredAt: now,
     });
   });
 

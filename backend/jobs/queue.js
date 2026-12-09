@@ -16,6 +16,24 @@ function scheduledAtUtc(now, clockTime) {
   );
 }
 
+function nextScheduledRun(settings, now = new Date()) {
+  const runTime = configuredRunTimeUtc(settings);
+  const [hours, minutes] = runTime.split(":").map(Number);
+  const todayUtc = new Date(
+    Date.UTC(
+      now.getUTCFullYear(),
+      now.getUTCMonth(),
+      now.getUTCDate(),
+      hours,
+      minutes
+    )
+  );
+  const nextUtc = now < todayUtc ? todayUtc : new Date(todayUtc.getTime() + 24 * 60 * 60 * 1000);
+  // PKT is UTC+5
+  const nextPkt = new Date(nextUtc.getTime() + 5 * 60 * 60 * 1000);
+  return { nextUtc, nextPkt, runTime };
+}
+
 function utcDateKey(date) {
   return date.toISOString().slice(0, 10);
 }
@@ -56,6 +74,7 @@ async function enqueueDueSourceJobs({
   JobModel,
   SettingsModel,
   now = new Date(),
+  forceReschedule = false,
 }) {
   const settings = await SettingsModel.findOneAndUpdate(
     { _id: "global" },
@@ -66,7 +85,12 @@ async function enqueueDueSourceJobs({
     return 0;
   }
 
-  const scheduledAt = scheduledAtUtc(now, configuredRunTimeUtc(settings));
+  const runTime = configuredRunTimeUtc(settings);
+  const scheduledAt = scheduledAtUtc(now, runTime);
+  const scheduleChanged =
+    forceReschedule ||
+    (settings.updatedAt &&
+      settings.updatedAt.getTime() > now.getTime() - 60 * 60 * 1000);
   const sources = await SourceModel.find({ enabled: true });
   let enqueued = 0;
   for (const source of sources) {
@@ -85,7 +109,11 @@ async function enqueueDueSourceJobs({
       continue;
     }
     if (dailySchedule) {
-      if (source.lastFetchAt && source.lastFetchAt >= scheduledAt) {
+      const alreadyFetchedToday =
+        source.lastFetchAt && source.lastFetchAt >= scheduledAt;
+      // If the schedule was recently changed, do not skip re-enqueueing even if
+      // the source was already fetched at or after the previous scheduled time.
+      if (alreadyFetchedToday && !scheduleChanged && !forceReschedule) {
         continue;
       }
       if (
@@ -99,6 +127,17 @@ async function enqueueDueSourceJobs({
       if (source.lastFetchAt && now.getTime() - source.lastFetchAt.getTime() < intervalMs) {
         continue;
       }
+    }
+
+    // When the schedule changed, clear any terminal jobs for this source today
+    // so a fresh job with the new run time can be created.
+    if (scheduleChanged && dailySchedule) {
+      await JobModel.deleteMany({
+        entityId: source._id,
+        type: "ingest-source",
+        status: { $nin: ["queued", "running"] },
+        idempotencyKey: { $regex: `^daily:${source._id}:` },
+      });
     }
 
     const runAt = dailySchedule ? scheduledAt : now;
@@ -382,6 +421,7 @@ module.exports = {
   expireJob,
   ensureDefaultGdeltSource,
   failJob,
+  nextScheduledRun,
   renewJobLease,
   scheduledAtUtc,
 };

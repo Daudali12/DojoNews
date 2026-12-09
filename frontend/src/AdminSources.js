@@ -67,6 +67,8 @@ function AdminSources() {
   const [isLoading, setIsLoading] = useState(true);
   const [isSaving, setIsSaving] = useState(false);
   const [automation, setAutomation] = useState({ enabled: false, dailyRunTimeUtc: "09:00" });
+  const [scheduleSaveStatus, setScheduleSaveStatus] = useState("idle"); // idle | saving | saved | error
+  const [runPipelineStatus, setRunPipelineStatus] = useState("idle"); // idle | running | success | error
   const [adminPosts, setAdminPosts] = useState([]);
   const [adminPostTotal, setAdminPostTotal] = useState(0);
   const [adminPostPages, setAdminPostPages] = useState(1);
@@ -384,6 +386,53 @@ function AdminSources() {
     }
   };
 
+  const saveSchedule = async () => {
+    setError("");
+    setNotice("");
+    setScheduleSaveStatus("saving");
+    try {
+      await request("/automation", {
+        method: "PATCH",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({ dailyRunTimeUtc: automation.dailyRunTimeUtc }),
+      });
+      setScheduleSaveStatus("saved");
+      setTimeout(() => setScheduleSaveStatus("idle"), 3000);
+      await refreshAfterAction("Schedule saved. Next run time updated.");
+    } catch (requestError) {
+      setScheduleSaveStatus("error");
+      setError(requestError.message);
+      setTimeout(() => setScheduleSaveStatus("idle"), 3000);
+    }
+  };
+
+  const runPipelineNow = async () => {
+    setError("");
+    setNotice("");
+    setRunPipelineStatus("running");
+    try {
+      const result = await request("/automation/run-now", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+      });
+      setRunPipelineStatus("success");
+      setTimeout(() => setRunPipelineStatus("idle"), 3000);
+      await refreshAfterAction(
+        `Pipeline triggered: ${result.sourceJobsEnqueued} source job(s), ${result.candidateJobsEnqueued} candidate job(s) enqueued.`
+      );
+    } catch (requestError) {
+      setRunPipelineStatus("error");
+      setError(requestError.message);
+      setTimeout(() => setRunPipelineStatus("idle"), 3000);
+    }
+  };
+
   const executePostAction = async (post, action) => {
     setError("");
     setNotice("");
@@ -638,17 +687,65 @@ function AdminSources() {
                       }));
                     }
                   }}
-                  onBlur={() =>
-                    updateAutomation(
-                      { dailyRunTimeUtc: automation.dailyRunTimeUtc },
-                      "Automation run time updated."
-                    )
-                  }
                   step="60"
                   type="time"
                   value={utcToPakistanTime(automation.dailyRunTimeUtc)}
+                  disabled={scheduleSaveStatus === "saving"}
                 />
-                <small>Saved and scheduled internally as UTC.</small>
+                <button
+                  onClick={saveSchedule}
+                  disabled={scheduleSaveStatus === "saving"}
+                  className="btn-secondary"
+                >
+                  {scheduleSaveStatus === "saving"
+                    ? "Saving…"
+                    : scheduleSaveStatus === "saved"
+                      ? "Saved"
+                      : "Save schedule"}
+                </button>
+                <small>Converted from Pakistan time (UTC+5) and stored internally as UTC.</small>
+              </div>
+              {automation.nextRunUtc || automation.nextRunPkt ? (
+                <div className="automation-next-run">
+                  <strong>Next scheduled run:</strong>{" "}
+                  {automation.nextRunPkt
+                    ? new Date(automation.nextRunPkt).toLocaleString(undefined, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }) + " PKT"
+                    : "—"}
+                  {" · "}
+                  {automation.nextRunUtc
+                    ? new Date(automation.nextRunUtc).toLocaleString(undefined, {
+                        weekday: "short",
+                        month: "short",
+                        day: "numeric",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      }) + " UTC"
+                    : "—"}
+                </div>
+              ) : null}
+              <div className="automation-run-now">
+                <button
+                  onClick={runPipelineNow}
+                  disabled={
+                    !automation.enabled || runPipelineStatus === "running"
+                  }
+                  className={runPipelineStatus === "running" ? "btn-secondary" : "btn-outline"}
+                >
+                  {runPipelineStatus === "running"
+                    ? "Running…"
+                    : runPipelineStatus === "success"
+                      ? "Triggered"
+                      : "Run now (test pipeline)"}
+                </button>
+                {!automation.enabled && (
+                  <small>Enable automatic publishing first to run the pipeline.</small>
+                )}
               </div>
             </div>
           </section>

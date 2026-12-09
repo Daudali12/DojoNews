@@ -155,6 +155,10 @@ async function generateAgentPlan({
       const error = new Error(`Gemini agent planning failed (${response.status}).`);
       error.status = response.status;
       error.retryable = [408, 429, 500, 502, 503, 504].includes(response.status);
+      // Auth/config errors (400, 401, 403) are permanent — retrying won't help.
+      if ([400, 401, 403].includes(response.status)) {
+        error.permanent = true;
+      }
       throw error;
     }
     const payload = await response.json();

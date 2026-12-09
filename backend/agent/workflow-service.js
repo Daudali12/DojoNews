@@ -164,11 +164,45 @@ async function processAgentWorkflowJob({
       sourceCount: context.newsItems.length,
       retrievalMode: context.retrievalMode,
     });
-    const generated = await generateAgentPlan({
-      prompt: planningWorkflow.prompt,
-      context,
-      providerConfig: models.providerConfig,
-    });
+    let generated;
+    try {
+      generated = await generateAgentPlan({
+        prompt: planningWorkflow.prompt,
+        context,
+        providerConfig: models.providerConfig,
+      });
+    } catch (planError) {
+      const errorMessage = String(planError.message || planError);
+      const isQuota = planError.status === 429 || planError.retryable === true;
+      const isPermanent = planError.permanent === true;
+      logger.error(
+        `Agent workflow ${planningWorkflow._id} planning failed: ${errorMessage}${
+          isQuota ? " [QUOTA/429]" : ""
+        }${isPermanent ? " [PERMANENT]" : ""}`
+      );
+      await models.AgentWorkflowModel.updateOne(
+        { _id: planningWorkflow._id, status: "planning" },
+        {
+          $set: {
+            status: isPermanent ? "failed" : "planning",
+            error: isPermanent
+              ? errorMessage.slice(0, 1000)
+              : `Planning attempt failed, will retry: ${errorMessage.slice(0, 500)}`,
+          },
+        }
+      );
+      await appendWorkflowEvent(planningWorkflow, "planning.failed", {
+        error: errorMessage,
+        quota: isQuota,
+        permanent: isPermanent,
+        httpStatus: planError.status || null,
+      });
+      const error = new Error(errorMessage);
+      error.permanent = isPermanent;
+      error.retryable = isQuota;
+      error.status = planError.status || null;
+      throw error;
+    }
     const status = generated.plan.actions.length ? "awaiting_approval" : "completed";
     const transition = await models.AgentWorkflowModel.updateOne(
       { _id: planningWorkflow._id, status: "planning" },
