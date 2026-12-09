@@ -368,6 +368,23 @@ function AdminSources() {
     }
   };
 
+  const retryAllJobs = async () => {
+    setError("");
+    setNotice("");
+    try {
+      const result = await request("/jobs/retry-all", {
+        method: "POST",
+        headers: { "X-CSRF-Token": csrfToken },
+      });
+      setJobAlert([]);
+      await refreshAfterAction(
+        `${result.modifiedCount} job(s) queued for retry.`
+      );
+    } catch (requestError) {
+      setError(requestError.message);
+    }
+  };
+
   const updateAutomation = async (updates, message) => {
     setError("");
     setNotice("");
@@ -642,6 +659,12 @@ function AdminSources() {
               type="button"
             >
               View jobs
+            </button>
+            <button
+              onClick={retryAllJobs}
+              type="button"
+            >
+              Reset all stuck jobs
             </button>
             <button
               aria-label="Dismiss job alert"
@@ -1237,6 +1260,13 @@ function AdminSources() {
                 <option value="quota-blocked">Quota blocked</option>
                 <option value="expired">Expired</option>
               </select>
+              <button
+                onClick={retryAllJobs}
+                disabled={attentionJobCount === 0}
+                className="btn-secondary"
+              >
+                Reset all stuck jobs ({attentionJobCount})
+              </button>
             </div>
           </div>
           {!isLoading && jobs.length === 0 && <p>No jobs match the selected filter.</p>}

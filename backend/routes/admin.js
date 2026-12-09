@@ -357,6 +357,28 @@ function createAdminRouter({
     return res.status(202).json({ jobId: job._id, status: job.status, manualRetryCount: job.manualRetryCount });
   });
 
+  router.post("/jobs/retry-all", requireCsrf, async (req, res) => {
+    const result = await JobModel.updateMany(
+      { status: { $in: ["failed", "quota-blocked"] } },
+      {
+        $set: {
+          status: "queued", attemptCount: 0, runAt: new Date(), leaseExpiresAt: null,
+          lockedBy: "", finishedAt: null, lastError: "",
+        },
+        $inc: { manualRetryCount: 1 },
+      }
+    );
+    await AuditEventModel.create({
+      actor: req.user._id.toString(), action: "jobs.manual_retry_all",
+      targetType: "jobs", targetId: "all",
+      state: { previousStatus: ["failed", "quota-blocked"], status: "queued", modifiedCount: result.modifiedCount },
+    });
+    return res.status(202).json({
+      message: `${result.modifiedCount} job(s) queued for retry.`,
+      modifiedCount: result.modifiedCount,
+    });
+  });
+
   router.get("/automation", async (req, res) => {
     const settings = await SettingsModel.findOneAndUpdate(
       { _id: "global" },
@@ -447,6 +469,7 @@ function createAdminRouter({
       StoryModel,
       SettingsModel,
       now,
+      forceRun: true,
     });
     await AuditEventModel.create({
       actor: req.user._id.toString(),

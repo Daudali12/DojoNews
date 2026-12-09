@@ -225,6 +225,7 @@ async function enqueueCandidateStoryJobs({
   StoryModel,
   SettingsModel,
   now = new Date(),
+  forceRun = false,
 }) {
   if (SettingsModel) {
     const settings = await SettingsModel.findOneAndUpdate(
@@ -235,7 +236,7 @@ async function enqueueCandidateStoryJobs({
     if (!settings.enabled) {
       return 0;
     }
-    if (now < scheduledAtUtc(now, configuredRunTimeUtc(settings))) {
+    if (!forceRun && now < scheduledAtUtc(now, configuredRunTimeUtc(settings))) {
       return 0;
     }
   }
