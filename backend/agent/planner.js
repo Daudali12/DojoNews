@@ -1,4 +1,5 @@
 const { normalizePlan } = require("./action-schema");
+const { fetchWithGeminiFailover, getGeminiApiKeys } = require("./gemini-client");
 
 const PROMPT_VERSION = "dojo-news-agent-v1";
 const ACTION_SCHEMA = {
@@ -132,35 +133,29 @@ async function generateAgentPlan({
     rawPlan = parseStubPlan(prompt, context);
     model = "offline-command-planner";
   } else if (mode === "gemini") {
-    const apiKey = providerConfig.apiKey || process.env.GEMINI_API_KEY;
-    if (!apiKey) {
-      const error = new Error("GEMINI_API_KEY is not configured for agent planning.");
+    const keys = getGeminiApiKeys(providerConfig);
+    if (keys.length === 0) {
+      const error = new Error("GEMINI_API_KEY or GEMINI_API_KEYS is not configured for agent planning.");
       error.permanent = true;
       throw error;
     }
     model = providerConfig.model || process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`,
-      {
+    const promptText = buildPlannerPrompt(prompt, context);
+
+    const { response, usedKeyIndex, maskedKey } = await fetchWithGeminiFailover(
+      (key) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+      () => ({
         method: "POST",
-        headers: { "Content-Type": "application/json", "x-goog-api-key": apiKey },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          contents: [{ role: "user", parts: [{ text: buildPlannerPrompt(prompt, context) }] }],
+          contents: [{ role: "user", parts: [{ text: promptText }] }],
           generationConfig: { responseMimeType: "application/json", responseSchema: ACTION_SCHEMA },
         }),
         signal: AbortSignal.timeout(30000),
-      }
+      })
     );
-    if (!response.ok) {
-      const error = new Error(`Gemini agent planning failed (${response.status}).`);
-      error.status = response.status;
-      error.retryable = [408, 429, 500, 502, 503, 504].includes(response.status);
-      // Auth/config errors (400, 401, 403) are permanent — retrying won't help.
-      if ([400, 401, 403].includes(response.status)) {
-        error.permanent = true;
-      }
-      throw error;
-    }
+
+    console.log(`[AgentPlanner] Successfully generated plan using Gemini key #${usedKeyIndex} (${maskedKey}).`);
     const payload = await response.json();
     const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
     if (!text) {

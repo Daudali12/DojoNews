@@ -1,4 +1,5 @@
 const crypto = require("node:crypto");
+const { fetchWithGeminiFailover, getGeminiApiKeys } = require("./gemini-client");
 
 const DEFAULT_EMBEDDING_MODEL = "gemini-embedding-001";
 const EMBEDDING_DIMENSIONS = 768;
@@ -25,18 +26,16 @@ function splitIntoChunks(value, maxLength = 1800, overlap = 180) {
   return chunks.filter(Boolean);
 }
 
-async function embedText(text, { task = "RETRIEVAL_QUERY", apiKey, model } = {}) {
-  const key = apiKey || process.env.GEMINI_API_KEY;
-  if (!key) throw new Error("GEMINI_API_KEY is required to create vector embeddings.");
+async function embedText(text, { task = "RETRIEVAL_QUERY", apiKey, model, providerConfig = {} } = {}) {
+  const keys = getGeminiApiKeys(providerConfig);
+  if (keys.length === 0) throw new Error("GEMINI_API_KEY or GEMINI_API_KEYS is required to create vector embeddings.");
   const embeddingModel = model || process.env.GEMINI_EMBEDDING_MODEL || DEFAULT_EMBEDDING_MODEL;
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(embeddingModel)}:embedContent`,
-    {
+
+  const { response, usedKeyIndex, maskedKey } = await fetchWithGeminiFailover(
+    (key) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(embeddingModel)}:embedContent?key=${encodeURIComponent(key)}`,
+    () => ({
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": key,
-      },
+      headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         model: `models/${embeddingModel}`,
         content: { parts: [{ text }] },
@@ -44,14 +43,10 @@ async function embedText(text, { task = "RETRIEVAL_QUERY", apiKey, model } = {})
         outputDimensionality: EMBEDDING_DIMENSIONS,
       }),
       signal: AbortSignal.timeout(20000),
-    }
+    })
   );
-  if (!response.ok) {
-    const error = new Error(`Gemini embedding failed (${response.status}).`);
-    error.status = response.status;
-    error.retryable = [408, 429, 500, 502, 503, 504].includes(response.status);
-    throw error;
-  }
+
+  console.log(`[Embeddings] Successfully embedded text using Gemini key #${usedKeyIndex} (${maskedKey}).`);
   const result = await response.json();
   const values = result.embedding?.values;
   if (

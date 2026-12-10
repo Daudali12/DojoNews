@@ -32,7 +32,7 @@ export const dashboardPostsUrl = (path = "") =>
 export const dashboardUploadsUrl = (path = "") =>
   `${API_BASE_URL}/api/dashboard/uploads${path}`;
 
-export const adminUrl = (path = "") => `${API_BASE_URL}/api/admin${path}`;
+export const adminUrl = (path = "", nonAdmin=false) => nonAdmin ? `${API_BASE_URL}${path}` : `${API_BASE_URL}/api/admin${path}`;
 
 export const blogsUrl = (id) =>
   postsUrl(id === undefined ? "" : `/${encodeURIComponent(id)}`);

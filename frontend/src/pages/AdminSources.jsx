@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import ArticleView from "../components/blog/ArticleView";
 import { adminUrl, apiFetch } from "../api";
-import { useAuth } from "./AuthContext";
+import { useAuth } from "../context/AuthContext";
 
 const categoryOptions = [
   ["politics", "Politics"],
@@ -87,8 +87,12 @@ function AdminSources() {
   const [confirmAction, setConfirmAction] = useState(null);
   const [accounts, setAccounts] = useState([]);
   const [metrics, setMetrics] = useState(null);
+  const [geminiKeysHealth, setGeminiKeysHealth] = useState(null);
   const [jobAlert, setJobAlert] = useState([]);
   const knownJobAlertStatuses = useRef(null);
+  const [agentWorkflow, setAgentWorkflow] = useState(null);
+  const [agentRunning, setAgentRunning] = useState(false);
+  const [agentEvents, setAgentEvents] = useState([]);
 
   const loadData = useCallback(async () => {
     const jobsParams = new URLSearchParams({ limit: "10", page: String(jobsPage) });
@@ -107,6 +111,7 @@ function AdminSources() {
       auditResponse,
       accountResponse,
       metricsResponse,
+      geminiKeysHealthResponse,
     ] = await Promise.all([
       apiFetch(adminUrl("/sources")),
       apiFetch(adminUrl(`/jobs?${jobsParams.toString()}`)),
@@ -115,6 +120,7 @@ function AdminSources() {
       apiFetch(adminUrl(`/audit?limit=10&page=${auditPage}`)),
       apiFetch(adminUrl("/accounts")),
       apiFetch(adminUrl("/metrics")),
+      apiFetch(adminUrl("/gemini-keys-health")),
     ]);
     const [
       sourceData,
@@ -124,6 +130,7 @@ function AdminSources() {
       auditData,
       accountData,
       metricsData,
+      geminiKeysHealthData,
     ] = await Promise.all([
       readResponse(sourceResponse),
       readResponse(jobResponse),
@@ -132,6 +139,7 @@ function AdminSources() {
       readResponse(auditResponse),
       readResponse(accountResponse),
       readResponse(metricsResponse),
+      readResponse(geminiKeysHealthResponse),
     ]);
     setSources(sourceData);
     setJobs(jobData.jobs);
@@ -144,6 +152,7 @@ function AdminSources() {
     setAuditPages(Math.max(1, auditData.pages || 1));
     setAccounts(accountData);
     setMetrics(metricsData);
+    setGeminiKeysHealth(geminiKeysHealthData);
   }, [postStatusFilter, postOriginFilter, postSearchQuery, postPage, jobsPage, jobStatusFilter, auditPage]);
 
   useEffect(() => {
@@ -447,6 +456,89 @@ function AdminSources() {
       setRunPipelineStatus("error");
       setError(requestError.message);
       setTimeout(() => setRunPipelineStatus("idle"), 3000);
+    }
+  };
+
+  const subscribeToWorkflowEvents = (workflowId) => {
+    const eventSource = new EventSource(
+      adminUrl(`/api/agent/workflows/${encodeURIComponent(workflowId)}/events`, true),
+      { withCredentials: true }
+    );
+
+    const handleEvent = (event) => {
+      try {
+        const data = JSON.parse(event.data);
+        setAgentEvents((current) => {
+          const next = [...current, data].filter(
+            (entry, index, self) =>
+              self.findIndex((candidate) => candidate.sequence === entry.sequence) === index
+          );
+          return next.slice(-50);
+        });
+
+        if (data?.data?.status && ["completed", "failed", "cancelled"].includes(data.data.status)) {
+          eventSource.close();
+          setAgentRunning(false);
+        }
+        if (["workflow.completed", "workflow.failed", "workflow.cancelled"].includes(data?.type)) {
+          eventSource.close();
+          setAgentRunning(false);
+        }
+      } catch (_error) {
+        // Ignore malformed SSE payloads.
+      }
+    };
+
+    eventSource.addEventListener("workflow.event", handleEvent);
+    // Fallback for servers that emit unnamed SSE messages.
+    eventSource.onmessage = handleEvent;
+
+    eventSource.onerror = () => {
+      // EventSource will auto-retry on transient errors; only mark stopped when closed.
+      if (eventSource.readyState === EventSource.CLOSED) {
+        setAgentRunning(false);
+      }
+    };
+
+    return () => {
+      eventSource.close();
+    };
+  };
+
+  const runAgentWorkflow = async () => {
+    if (
+      !window.confirm(
+        "This will create and execute an agent workflow. The admin will need to approve specific actions before execution. Continue?"
+      )
+    ) {
+      return;
+    }
+
+    setAgentRunning(true);
+    setAgentWorkflow(null);
+    setAgentEvents([]);
+    setError("");
+
+    try {
+      const response = await apiFetch(adminUrl("/api/agent/workflows", true), {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "X-CSRF-Token": csrfToken,
+        },
+        body: JSON.stringify({
+          prompt:
+            "Run automated editorial analysis and generate publishing recommendations for recent stories.",
+        }),
+      });
+      const result = await readResponse(response);
+
+      setAgentWorkflow(result.workflow);
+      subscribeToWorkflowEvents(result.workflow.id);
+    } catch (requestError) {
+      setAgentRunning(false);
+      setError(requestError.message);
+      setTimeout(() => setError(""), 5000);
     }
   };
 
@@ -766,12 +858,58 @@ function AdminSources() {
                       ? "Triggered"
                       : "Run now (test pipeline)"}
                 </button>
+                <button
+                  onClick={runAgentWorkflow}
+                  disabled={agentRunning || !automation.enabled}
+                  className={agentRunning ? "btn-secondary" : "btn-outline"}
+                >
+                  {agentRunning
+                    ? "RunningΓÇª"
+                    : "Run agent workflow"}
+                </button>
                 {!automation.enabled && (
                   <small>Enable automatic publishing first to run the pipeline.</small>
                 )}
               </div>
             </div>
           </section>
+
+          {geminiKeysHealth && geminiKeysHealth.totalKeys > 0 && (
+            <section aria-labelledby="gemini-keys-title" className="admin-panel">
+              <h2 id="gemini-keys-title">Gemini API Keys Health</h2>
+              <p className="panel-subtitle">
+                Status of configured Gemini API keys. Keys on cooldown (60s after 429/quota errors) are temporarily skipped.
+              </p>
+              <div className="gemini-keys-health-grid">
+                <div>
+                  <strong>Total Keys:</strong> {geminiKeysHealth.totalKeys} &nbsp; | &nbsp;
+                  <strong>Healthy:</strong> {geminiKeysHealth.healthyKeys}
+                </div>
+                <div className="gemini-keys-list" style={{ marginTop: "0.5rem" }}>
+                  {geminiKeysHealth.keys.map((key) => (
+                    <span
+                      key={key.index}
+                      className={`gemini-key-badge ${key.isHealthy ? "healthy" : "cooldown"}`}
+                      style={{
+                        display: "inline-flex",
+                        alignItems: "center",
+                        margin: "0.25rem",
+                        padding: "0.25rem 0.5rem",
+                        borderRadius: "4px",
+                        fontSize: "0.85rem",
+                        background: key.isHealthy ? "#d4edda" : "#f8d7da",
+                        color: key.isHealthy ? "#155724" : "#721c24",
+                        border: key.isHealthy ? "1px solid #c3e6cb" : "1px solid #f5c6cb",
+                      }}
+                    >
+                      Key #{key.index} ({key.masked})
+                      {key.isHealthy ? " ✅" : ` ⏳ Cooldown ${Math.ceil(key.cooldownRemainingMs / 1000)}s`}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            </section>
+          )}
 
           <section aria-labelledby="metrics-title" className="admin-panel">
             <h2 id="metrics-title">Pipeline ┬╖ last 24 hours</h2>
@@ -1356,6 +1494,23 @@ function AdminSources() {
               </article>
             ))}
           </div>
+          {agentWorkflow && agentRunning && (
+            <div className="admin-agent-workflow-status" style={{ marginTop: "1rem", padding: "1rem", background: "#f8f9fa", borderRadius: "8px", border: "1px solid #dee2e6" }}>
+              <h3>Agent Workflow in Progress</h3>
+              <p>Workflow ID: {agentWorkflow.id} | Phase: {agentWorkflow.plan ? "planning" : "executing"}</p>
+              <div className="admin-agent-events" style={{ maxHeight: "150px", overflowY: "auto", fontSize: "0.85rem" }}>
+                {agentEvents.map((event) => (
+                  <div key={event.sequence} className="admin-event-item">
+                    <span className="admin-event-type"><strong>{event.type}</strong></span>{" "}
+                    <span className="admin-event-time">
+                      ({new Date(event.createdAt).toLocaleTimeString()})
+                    </span>{" "}
+                    <span className="admin-event-data">{JSON.stringify(event.data).substring(0, 80)}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
         </section>
       )}
 

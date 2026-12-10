@@ -19,6 +19,8 @@ const Story = require("../models/Story");
 const { resolvePublicAddress, validateSourceUrl } = require("../ingestion/safe-fetch");
 const { withMongoTransaction, createInSession, queryInSession } = require("../db/transaction");
 
+const { getGeminiKeysHealthHandler } = require("../controllers/geminiController");
+
 const categories = new Set(["politics", "ai", "cybersecurity", "markets"]);
 const contentScopes = new Set(["headline", "summary", "full-text"]);
 const sourceFields = [
@@ -830,6 +832,9 @@ function createAdminRouter({
     if (outcome.httpStatus) return res.status(outcome.httpStatus).json({ error: outcome.error });
     return res.json(outcome);
   });
+
+  // Health check for Gemini API keys (multi-key rotation status)
+  router.get("/gemini-keys-health", requireAuth, requireAdmin, getGeminiKeysHealthHandler);
 
   router.get("/audit", async (req, res) => {
     const page = Math.max(1, Number.parseInt(req.query.page, 10) || 1);

@@ -96,7 +96,7 @@ test("Gemini mode requires a configured API key", async () => {
       items: [],
       providerConfig: { mode: "gemini", apiKey: "" },
     }),
-    /GEMINI_API_KEY is not configured/
+    /GEMINI_API_KEY or GEMINI_API_KEYS is not configured/
   );
 });
 
@@ -121,7 +121,7 @@ test("Gemini quota responses are marked retryable", async () => {
         }],
         providerConfig: { mode: "gemini", apiKey: "test-key" },
       }),
-      (error) => error.status === 429 && error.retryable === true
+      (error) => error.status === 429 && error.quotaBlocked === true
     );
   } finally {
     global.fetch = originalFetch;

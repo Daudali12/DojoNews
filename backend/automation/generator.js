@@ -1,5 +1,6 @@
 const AI_PROVIDER = "gemini";
 const PROMPT_VERSION = "dojo-news-v3";
+const { fetchWithGeminiFailover, getGeminiApiKeys } = require("../agent/gemini-client");
 
 function stubDraft(story, items) {
   const source = items[0];
@@ -131,16 +132,16 @@ async function generateDraft({ story, items, providerConfig = {} }) {
     throw new Error(`Unsupported AI provider: ${mode}`);
   }
 
-  const apiKey = providerConfig.apiKey || process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    throw new Error("GEMINI_API_KEY is not configured.");
+  const keys = getGeminiApiKeys(providerConfig);
+  if (keys.length === 0) {
+    throw new Error("GEMINI_API_KEY or GEMINI_API_KEYS is not configured.");
   }
   const model = providerConfig.model || process.env.GEMINI_MODEL || "gemini-3.1-flash-lite";
   const prompt = buildPrompt(story, items);
 
-  const response = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
-    {
+  const { response, usedKeyIndex, maskedKey } = await fetchWithGeminiFailover(
+    (key) => `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`,
+    () => ({
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -148,15 +149,12 @@ async function generateDraft({ story, items, providerConfig = {} }) {
         generationConfig: { responseMimeType: "application/json" },
       }),
       signal: AbortSignal.timeout(30000),
-    }
+    }),
+    {},  // maxRetries
+    providerConfig  // <-- added providerConfig
   );
-  if (!response.ok) {
-    const text = await response.text();
-    const error = new Error(`Gemini draft generation failed (${response.status}): ${text.slice(0, 300)}`);
-    error.status = response.status;
-    error.retryable = [429, 408, 500, 502, 503, 504].includes(response.status);
-    throw error;
-  }
+
+  console.log(`[Generator] Successfully generated draft using Gemini key #${usedKeyIndex} (${maskedKey}).`);
   const payload = await response.json();
   const text = payload.candidates?.[0]?.content?.parts?.[0]?.text;
   if (!text) {
