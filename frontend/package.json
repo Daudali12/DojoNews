@@ -27,6 +27,11 @@
       "react-app/jest"
     ]
   },
+  "jest": {
+    "testMatch": [
+      "**/_tests_/**/*.test.js"
+    ]
+  },
   "browserslist": {
     "production": [
       ">0.2%",

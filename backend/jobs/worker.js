@@ -72,7 +72,7 @@ function createWorker({
           await completeJob({ JobModel, jobId: job._id, workerId, stage: "fetch" });
           return true;
         }
-        const ingestionOptions = { NewsItemModel, StoryModel };
+        const ingestionOptions = { NewsItemModel, StoryModel, AuditEventModel };
         if (safeFetch) {
           ingestionOptions.safeFetch = safeFetch;
         }

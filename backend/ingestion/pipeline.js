@@ -34,6 +34,7 @@ function sourceReference(source, item) {
 async function attachItemToStory({
   NewsItemModel,
   StoryModel,
+  AuditEventModel,
   item,
   category,
   publishedAt,
@@ -69,6 +70,22 @@ async function attachItemToStory({
       }
     );
     await NewsItemModel.updateOne({ _id: item._id }, { $set: { storyId: best.story._id } });
+    if (AuditEventModel) {
+      try {
+        await AuditEventModel.create({
+          actor: "system",
+          action: "ingestion.item.duplicate",
+          targetType: "news-item",
+          targetId: item._id.toString(),
+          state: {
+            headline: item.headline,
+            category,
+            matchedStoryId: best.story._id.toString(),
+            similarityScore: Math.round(best.score * 100) / 100,
+          },
+        });
+      } catch {}
+    }
     return { status: "duplicate", storyId: best.story._id };
   }
 
@@ -85,6 +102,23 @@ async function attachItemToStory({
       }
     );
     await NewsItemModel.updateOne({ _id: item._id }, { $set: { storyId: best.story._id } });
+    if (AuditEventModel) {
+      try {
+        await AuditEventModel.create({
+          actor: "system",
+          action: "ingestion.item.ambiguous",
+          targetType: "news-item",
+          targetId: item._id.toString(),
+          state: {
+            headline: item.headline,
+            category,
+            matchedStoryId: best.story._id.toString(),
+            similarityScore: Math.round(best.score * 100) / 100,
+            reason: "Similar headlines could not be grouped confidently.",
+          },
+        });
+      } catch {}
+    }
     return { status: "ambiguous", storyId: best.story._id };
   }
 
@@ -122,6 +156,22 @@ async function attachItemToStory({
   }
 
   await NewsItemModel.updateOne({ _id: item._id }, { $set: { storyId: story._id } });
+  if (AuditEventModel) {
+    try {
+      await AuditEventModel.create({
+        actor: "system",
+        action: "ingestion.item.candidate",
+        targetType: "news-item",
+        targetId: item._id.toString(),
+        state: {
+          headline: item.headline,
+          category,
+          storyId: story._id.toString(),
+          similarityScore: best ? Math.round(best.score * 100) / 100 : null,
+        },
+      });
+    } catch {}
+  }
   return { status: "candidate", storyId: story._id };
 }
 
@@ -130,15 +180,51 @@ async function storeSourceItem({
   candidate,
   NewsItemModel,
   StoryModel,
+  AuditEventModel,
   now,
 }) {
   const canonicalUrl = canonicalizeUrl(candidate.canonicalUrl || candidate.sourceUrl);
   const publishedAt = new Date(candidate.publishedAt);
-  if (
-    !candidate.headline ||
-    !isFreshPublication(publishedAt, now) ||
-    !source.categories.includes(candidate.category)
-  ) {
+  if (!candidate.headline) {
+    if (AuditEventModel) {
+      try {
+        await AuditEventModel.create({
+          actor: "system",
+          action: "ingestion.item.skipped",
+          targetType: "news-item",
+          targetId: candidate.sourceUrl,
+          state: { headline: candidate.headline, category: candidate.category, reason: "Missing headline" },
+        });
+      } catch {}
+    }
+    return { status: "skipped" };
+  }
+  if (!isFreshPublication(publishedAt, now)) {
+    if (AuditEventModel) {
+      try {
+        await AuditEventModel.create({
+          actor: "system",
+          action: "ingestion.item.skipped",
+          targetType: "news-item",
+          targetId: candidate.sourceUrl,
+          state: { headline: candidate.headline, category: candidate.category, reason: "Outside 24-hour freshness window" },
+        });
+      } catch {}
+    }
+    return { status: "skipped" };
+  }
+  if (!source.categories.includes(candidate.category)) {
+    if (AuditEventModel) {
+      try {
+        await AuditEventModel.create({
+          actor: "system",
+          action: "ingestion.item.skipped",
+          targetType: "news-item",
+          targetId: candidate.sourceUrl,
+          state: { headline: candidate.headline, category: candidate.category, sourceCategories: source.categories, reason: "Category not in source's configured categories" },
+        });
+      } catch {}
+    }
     return { status: "skipped" };
   }
 
@@ -211,6 +297,7 @@ async function storeSourceItem({
   const story = await attachItemToStory({
     NewsItemModel,
     StoryModel,
+    AuditEventModel,
     item,
     category: item.category,
     publishedAt: item.publishedAt,
@@ -224,6 +311,7 @@ async function ingestSource(
   {
     NewsItemModel,
     StoryModel,
+    AuditEventModel,
     safeFetch,
     now = new Date(),
   }
@@ -254,6 +342,7 @@ async function ingestSource(
       candidate,
       NewsItemModel,
       StoryModel,
+      AuditEventModel,
       now,
     });
     if (outcome.status === "candidate" && outcome.isNew) {

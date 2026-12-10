@@ -18,6 +18,8 @@ async function readResponse(response) {
   return result;
 }
 
+export { readResponse };
+
 export async function agentRequest(path, { csrfToken, ...options } = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body && !headers.has("Content-Type")) {
