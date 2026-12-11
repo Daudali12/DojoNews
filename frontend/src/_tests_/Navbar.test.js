@@ -17,7 +17,7 @@ function CurrentLocation() {
 
 test("category navigation uses the current homepage filters", () => {
   render(
-    <MemoryRouter initialEntries={["/news"]}>
+    <MemoryRouter initialEntries={["/"]}>
       <Navbar />
       <Routes>
         <Route path="*" element={<CurrentLocation />} />
@@ -28,7 +28,7 @@ test("category navigation uses the current homepage filters", () => {
   fireEvent.click(screen.getByRole("link", { name: "Cybersecurity" }));
 
   expect(screen.getByTestId("current-location")).toHaveTextContent(
-    "/news?category=cybersecurity"
+    "/?category=cybersecurity"
   );
   expect(screen.getByRole("link", { name: "Cybersecurity" })).toHaveClass(
     "is-active"
@@ -42,7 +42,7 @@ test("homepage category navigation updates the visible news filter", async () =>
   }));
 
   render(
-    <MemoryRouter initialEntries={["/news"]}>
+    <MemoryRouter initialEntries={["/"]}>
       <Navbar />
       <HomePage />
     </MemoryRouter>

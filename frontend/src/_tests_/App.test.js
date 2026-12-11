@@ -2,8 +2,20 @@ import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
 import App from "../App";
 
-test("shows the Genesis landing page at the root route", () => {
+test("keeps the existing news homepage at the root route", () => {
   window.history.pushState({}, "", "/");
+
+  render(<App />);
+
+  expect(
+    screen.getByRole("heading", {
+      name: "A considered look at a changing world.",
+    })
+  ).toBeInTheDocument();
+});
+
+test("keeps the Genesis landing page on its own route", () => {
+  window.history.pushState({}, "", "/genesis");
 
   render(<App />);
 
