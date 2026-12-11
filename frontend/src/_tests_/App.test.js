@@ -1,6 +1,18 @@
 import "@testing-library/jest-dom";
 import { render, screen } from "@testing-library/react";
-import App from "./App";
+import App from "../App";
+
+test("shows the Genesis landing page at the root route", () => {
+  window.history.pushState({}, "", "/");
+
+  render(<App />);
+
+  expect(
+    screen.getByRole("heading", {
+      name: "Build, Deploy & Talk to AI Agents in Seconds.",
+    })
+  ).toBeInTheDocument();
+});
 
 test("shows the not-found page for unknown routes", () => {
   window.history.pushState({}, "", "/unknown-page");

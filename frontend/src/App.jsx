@@ -20,15 +20,16 @@ import GenesisLanding from "./pages/GenesisLanding";
 
 function AppShell() {
   const location = useLocation();
-  const isStandalone = location.pathname === "/genesis";
+  const isStandalone = location.pathname === "/" || location.pathname === "/genesis";
 
   return (
     <div className="App">
       {!isStandalone && <Navbar />}
       <div className={isStandalone ? "" : "content"}>
         <Routes>
-          <Route path="/" element={<HomePage />} />
-          <Route path="/genesis" element={<GenesisLanding />} />
+          <Route path="/" element={<GenesisLanding />} />
+          <Route path="/news" element={<HomePage />} />
+          <Route path="/genesis" element={<Navigate to="/" replace />} />
           <Route path="/login" element={<LoginPage />} />
           <Route path="/register" element={<RegisterPage />} />
           <Route path="/forgot-password" element={<ForgotPasswordPage />} />

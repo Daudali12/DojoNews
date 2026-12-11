@@ -1,12 +1,12 @@
 import "@testing-library/jest-dom";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter, Route, Routes, useLocation } from "react-router-dom";
-import Navbar from "./components/layout/Navbar";
-import HomePage from "./pages/HomePage";
+import Navbar from "../components/layout/Navbar";
+import HomePage from "../pages/HomePage";
 
 afterEach(() => jest.restoreAllMocks());
 
-jest.mock("./context/AuthContext", () => ({
+jest.mock("../context/AuthContext", () => ({
   useAuth: () => ({ user: null, authError: "", logout: jest.fn() }),
 }));
 
@@ -17,7 +17,7 @@ function CurrentLocation() {
 
 test("category navigation uses the current homepage filters", () => {
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/news"]}>
       <Navbar />
       <Routes>
         <Route path="*" element={<CurrentLocation />} />
@@ -28,7 +28,7 @@ test("category navigation uses the current homepage filters", () => {
   fireEvent.click(screen.getByRole("link", { name: "Cybersecurity" }));
 
   expect(screen.getByTestId("current-location")).toHaveTextContent(
-    "/?category=cybersecurity"
+    "/news?category=cybersecurity"
   );
   expect(screen.getByRole("link", { name: "Cybersecurity" })).toHaveClass(
     "is-active"
@@ -42,7 +42,7 @@ test("homepage category navigation updates the visible news filter", async () =>
   }));
 
   render(
-    <MemoryRouter initialEntries={["/"]}>
+    <MemoryRouter initialEntries={["/news"]}>
       <Navbar />
       <HomePage />
     </MemoryRouter>

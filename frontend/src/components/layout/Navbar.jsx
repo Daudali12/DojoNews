@@ -7,7 +7,7 @@ function Navbar() {
   const { user, authError, logout } = useAuth();
   const [logoutError, setLogoutError] = useState("");
   const currentCategory = new URLSearchParams(search).get("category") || "all";
-  const isHomeCategory = (category) => pathname === "/" && currentCategory === category;
+  const isHomeCategory = (category) => pathname === "/news" && currentCategory === category;
   const isBlogPage = pathname === "/blogs" || pathname.startsWith("/blogs/");
   const todayLabel = new Intl.DateTimeFormat("en-US", {
     weekday: "long",
@@ -40,7 +40,7 @@ function Navbar() {
       </div>
 
       <div className="masthead">
-        <Link className="brand" to="/" aria-label="Dojo News home">
+        <Link className="brand" to="/news" aria-label="Dojo News home">
           <svg
             className="brand-mark"
             viewBox="0 0 48 48"
@@ -97,35 +97,35 @@ function Navbar() {
         <Link
           aria-current={isHomeCategory("all") ? "page" : undefined}
           className={isHomeCategory("all") ? "is-active" : ""}
-          to="/"
+          to="/news"
         >
           Top stories
         </Link>
         <Link
           aria-current={isHomeCategory("politics") ? "page" : undefined}
           className={isHomeCategory("politics") ? "is-active" : ""}
-          to="/?category=politics"
+          to="/news?category=politics"
         >
           Politics
         </Link>
         <Link
           aria-current={isHomeCategory("ai") ? "page" : undefined}
           className={isHomeCategory("ai") ? "is-active" : ""}
-          to="/?category=ai"
+          to="/news?category=ai"
         >
           AI
         </Link>
         <Link
           aria-current={isHomeCategory("cybersecurity") ? "page" : undefined}
           className={isHomeCategory("cybersecurity") ? "is-active" : ""}
-          to="/?category=cybersecurity"
+          to="/news?category=cybersecurity"
         >
           Cybersecurity
         </Link>
         <Link
           aria-current={isHomeCategory("markets") ? "page" : undefined}
           className={isHomeCategory("markets") ? "is-active" : ""}
-          to="/?category=markets"
+          to="/news?category=markets"
         >
           Markets
         </Link>
