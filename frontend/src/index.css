@@ -5,11 +5,11 @@
   --blue: #a78bfa;
   --blue-dark: #e4e4e7;
   --line: rgba(255, 255, 255, 0.1);
-  --paper: #09090b;
+  --paper: #0b0910;
   --white: #f5f5f7;
   --accent: #f59e0b;
-  --surface-soft: #141418;
-  --surface: #111116;
+  --surface-soft: #17131f;
+  --surface: #121018;
 }
 
 * {
@@ -3193,18 +3193,25 @@ html {
 /* Preserve the editorial layout while giving the existing site a dark palette. */
 body {
   color-scheme: dark;
-  background: #09090b;
+  background:
+    radial-gradient(ellipse 72% 42% at 50% 18%, rgba(249, 115, 22, 0.46), transparent 76%),
+    radial-gradient(ellipse 78% 48% at 52% 82%, rgba(124, 58, 237, 0.42), transparent 78%),
+    radial-gradient(ellipse 42% 34% at 8% 52%, rgba(217, 70, 239, 0.2), transparent 76%),
+    #0b0910;
+  background-attachment: fixed;
 }
 
 .site-header {
-  background: rgba(9, 9, 11, 0.94);
-  border-color: var(--line);
-  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+  background: rgba(20, 20, 24, 0.64);
+  border-color: rgba(255, 255, 255, 0.13);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.24);
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
 }
 
 .utility-bar,
 .placeholder-mark {
-  background: #141418;
+  background: rgba(255, 255, 255, 0.055);
 }
 
 .category-nav {
@@ -3252,10 +3259,13 @@ body {
 
 .news-toolbar {
   background:
-    radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.26), transparent 30%),
-    radial-gradient(circle at 18% 82%, rgba(139, 92, 246, 0.24), transparent 34%),
-    linear-gradient(125deg, #101014, #17131f 64%, #1b1212);
+    radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.44), transparent 38%),
+    radial-gradient(circle at 18% 82%, rgba(139, 92, 246, 0.4), transparent 42%),
+    linear-gradient(125deg, rgba(20, 18, 24, 0.72), rgba(18, 18, 24, 0.68));
+  border: 1px solid rgba(255, 255, 255, 0.13);
   box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .language-control select,
@@ -3309,8 +3319,14 @@ body {
 .status-banner,
 .confirm-dialog {
   border-color: var(--line);
-  background: var(--surface);
+  background:
+    linear-gradient(145deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.025)),
+    rgba(18, 16, 24, 0.58);
+  border-color: rgba(255, 255, 255, 0.14);
+  border-radius: 18px;
   color: var(--ink);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
 }
 
 .breaking-strip {
