@@ -1,13 +1,15 @@
 :root {
-  --ink: #10293d;
-  --muted: #5a6b7a;
-  --blue: #175c85;
-  --blue-dark: #0e283d;
-  --line: #e4ded3;
-  --paper: #fff3cc;
-  --white: #ffffff;
-  --accent: #d95d41;
-  --surface-soft: #fffcf3;
+  color-scheme: dark;
+  --ink: #f4f4f5;
+  --muted: #a1a1aa;
+  --blue: #a78bfa;
+  --blue-dark: #e4e4e7;
+  --line: rgba(255, 255, 255, 0.1);
+  --paper: #09090b;
+  --white: #f5f5f7;
+  --accent: #f59e0b;
+  --surface-soft: #141418;
+  --surface: #111116;
 }
 
 * {
@@ -3186,4 +3188,283 @@ html {
   .category-nav a[href*="category="] {
     display: none;
   }
+}
+
+/* Preserve the editorial layout while giving the existing site a dark palette. */
+body {
+  color-scheme: dark;
+  background: #09090b;
+}
+
+.site-header {
+  background: rgba(9, 9, 11, 0.94);
+  border-color: var(--line);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.28);
+}
+
+.utility-bar,
+.placeholder-mark {
+  background: #141418;
+}
+
+.category-nav {
+  border-color: var(--line);
+}
+
+.category-nav a {
+  color: #b4b4bd;
+}
+
+.category-nav a:hover,
+.category-nav a:focus-visible,
+.category-nav a.is-active {
+  background: rgba(167, 139, 250, 0.14);
+  color: #c4b5fd;
+}
+
+.category-nav .nav-blog-link {
+  color: #d4d4d8;
+}
+
+.masthead-search-link,
+.read-story,
+.nav-auth-button,
+.admin-notification-button,
+.secondary-link {
+  background: var(--surface);
+  color: #d4d4d8;
+}
+
+.masthead-search-link:hover {
+  background: #1b1b22;
+  color: #fff;
+}
+
+.write-link {
+  border-color: #f59e0b;
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #111116;
+}
+
+.write-link:hover {
+  background: linear-gradient(135deg, #fbbf24, #f97316);
+}
+
+.news-toolbar {
+  background:
+    radial-gradient(circle at 82% 18%, rgba(245, 158, 11, 0.26), transparent 30%),
+    radial-gradient(circle at 18% 82%, rgba(139, 92, 246, 0.24), transparent 34%),
+    linear-gradient(125deg, #101014, #17131f 64%, #1b1212);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, 0.34);
+}
+
+.language-control select,
+.create input,
+.create textarea,
+.create select,
+.auth-card input,
+.post-editor-form input,
+.post-editor-form select,
+.post-editor-form textarea,
+.post-filters input,
+.post-filters select,
+.agent-task-form input,
+.agent-task-form textarea,
+.agent-prompt-form textarea,
+.admin-post-filters select,
+.admin-source-form > input,
+.admin-source-form > select {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: #0c0c10;
+  color: #f4f4f5;
+}
+
+.breaking-strip,
+.news-card,
+.blog-index-state,
+.blog-empty-state,
+.blog-index .blog-preview,
+.box,
+.container,
+.auth-card,
+.writer-empty-state,
+.writer-post-card,
+.post-preview,
+.agent-panel,
+.agent-proposal,
+.agent-workflow-choice,
+.post-editor-form,
+.post-filters,
+.admin-post-detail,
+.admin-metrics-grid div,
+.source-links,
+.admin-panel,
+.home-writer-stories,
+.writer-story-card,
+.admin-source-card,
+.admin-job-card,
+.editors-briefing,
+.briefing-journal-callout,
+.article-view,
+.status-banner,
+.confirm-dialog {
+  border-color: var(--line);
+  background: var(--surface);
+  color: var(--ink);
+}
+
+.breaking-strip {
+  color: #d4d4d8;
+}
+
+.breaking-label {
+  background: rgba(245, 158, 11, 0.14);
+  color: #fbbf24;
+}
+
+.news-card-image {
+  background: #1c232b;
+}
+
+.story-cover {
+  background:
+    radial-gradient(circle at 78% 18%, rgba(245, 158, 11, 0.18), transparent 34%),
+    linear-gradient(135deg, #14141b, #21172b);
+}
+
+.read-story:hover {
+  background: rgba(167, 139, 250, 0.16);
+  color: #ddd6fe;
+}
+
+.feed-notice {
+  border-color: var(--line);
+  background: rgba(255, 255, 255, 0.04);
+  color: var(--muted);
+}
+
+.blog-index .blog-preview:hover,
+.blog-index .blog-preview:focus-within {
+  border-color: rgba(167, 139, 250, 0.4);
+}
+
+.agent-proposal code,
+.post-body code,
+.admin-model-metadata,
+.admin-post-detail,
+.admin-metrics-grid div,
+.source-links {
+  background: #18181f;
+  color: #cbd5e1;
+}
+
+.agent-status,
+.post-status,
+.agent-workflow-choice,
+.tag-chip {
+  border-color: var(--line);
+  background: #1b1b22;
+  color: #d4d4d8;
+}
+
+.agent-status-done,
+.agent-status-completed,
+.post-status-published,
+.save-state-pill.is-saved {
+  background: rgba(52, 211, 153, 0.12);
+  color: #86efac;
+}
+
+.agent-status-failed,
+.post-status-failed,
+.post-status-expired,
+.admin-job-alert,
+.archived-banner {
+  background: rgba(248, 113, 113, 0.12);
+  color: #fca5a5;
+}
+
+.agent-status-awaiting_approval,
+.post-status-running,
+.post-status-quota-blocked,
+.save-state-pill.is-dirty,
+.post-status-draft {
+  background: rgba(245, 158, 11, 0.12);
+  color: #fcd34d;
+}
+
+.post-status-queued,
+.post-status-archived,
+.ai-generated-label,
+.admin-source-form .admin-category-option,
+.admin-model-metadata {
+  background: rgba(167, 139, 250, 0.12);
+  color: #c4b5fd;
+}
+
+.agent-task-controls button,
+.agent-cancel,
+.auth-card button,
+.post-editor-actions button,
+.post-filters button,
+.pagination button,
+.blog-empty-state button,
+.primary-link,
+.agent-task-form .primary-link,
+.agent-prompt-form .primary-link,
+.agent-proposals .primary-link,
+.admin-source-form button,
+.admin-source-actions button,
+.admin-job-card button,
+.post-editor-actions .publish-btn {
+  border-color: rgba(245, 158, 11, 0.55);
+  background: linear-gradient(135deg, #f59e0b, #ea580c);
+  color: #111116;
+}
+
+.post-editor-actions button:nth-child(2),
+.btn-secondary {
+  border-color: var(--line) !important;
+  background: #1b1b22 !important;
+  color: #e4e4e7 !important;
+}
+
+.admin-tab-btn {
+  background: var(--surface);
+  color: var(--muted);
+}
+
+.admin-tab-btn.is-active {
+  border-color: rgba(167, 139, 250, 0.5);
+  background: rgba(139, 92, 246, 0.18);
+  color: #ddd6fe;
+}
+
+.btn-danger-outline {
+  border-color: rgba(248, 113, 113, 0.5) !important;
+  background: rgba(248, 113, 113, 0.12) !important;
+  color: #fca5a5 !important;
+}
+
+.btn-warning {
+  border-color: rgba(245, 158, 11, 0.45) !important;
+  background: rgba(245, 158, 11, 0.12) !important;
+  color: #fcd34d !important;
+}
+
+.modal-backdrop {
+  background: rgba(0, 0, 0, 0.76);
+}
+
+.nav-error,
+.form-error,
+.field-error,
+.error,
+.blog-index-error {
+  color: #fca5a5;
+}
+
+::selection {
+  background: rgba(245, 158, 11, 0.36);
+  color: #fff;
 }
